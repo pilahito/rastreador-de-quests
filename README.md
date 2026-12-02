@@ -38,6 +38,7 @@
 **Rastreador (siempre activo, no envía nada):**
 
 - **Panel de Quests** con el botón 🏆 de la barra del chat, el comando `/quests` o el menú Vencord Toolbox.
+- **Misiones móviles completadas**: botón «📱 Reclamar en móvil» y acceso al QR oficial de Discord. El plugin no falsifica progreso ni confirma recompensas móviles desde el PC; la reclamación se hace en la app de Discord móvil.
 - **Panel flotante en la propia página de Misiones** (`/quest-home`): progreso de todas las Quests con %, recompensa
   y tiempo restante. Se puede **arrastrar**, **redimensionar** por la esquina, **minimizar/maximizar** y
   **detener o activar** la automatización desde su cabecera; recuerda posición y tamaño.

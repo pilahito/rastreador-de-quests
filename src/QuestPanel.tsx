@@ -139,7 +139,7 @@ function canAutomate(q: QuestInfo): boolean {
 }
 
 function hintFor(q: QuestInfo): string | undefined {
-    if (q.status === "completed") return t("claimableHint");
+    if (q.status === "completed") return platformOfQuest(q) === "mobile" ? t("mobileClaimableHint") : t("claimableHint");
     const platform = platformOfQuest(q);
     if (platform === "mobile") return t("mobileOnly");
     if (platform === "console") return t("consoleOnly");
@@ -220,7 +220,7 @@ function QuestCard({ q, entry, selected, onAuto, onClaim, onCancel, onToggleSele
                 <div className="vc-qt-actions">
                     {claimable && (
                         <Button size="small" variant="primary" onClick={() => onClaim(q)}>
-                            {t("autoButtonClaim")}
+                            {platformOfQuest(q) === "mobile" ? t("mobileClaimButton") : t("autoButtonClaim")}
                         </Button>
                     )}
                     {canAuto && (
@@ -243,7 +243,7 @@ function QuestCard({ q, entry, selected, onAuto, onClaim, onCancel, onToggleSele
                             {t("autoButtonCancel")}
                         </Button>
                     )}
-                    {platformOfQuest(q) === "mobile" && (
+                    {platformOfQuest(q) === "mobile" && !claimable && (
                         <Button size="small" variant="primary" onClick={openMobileQuestQR}>
                             📱 {t("mobileQR")}
                         </Button>
@@ -387,6 +387,13 @@ function QuestsTab({ snapshot }: { snapshot: AutoSnapshot; }) {
     }
 
     async function claimOne(q: QuestInfo) {
+        // Mobile-only quests require the mobile client's official redemption flow.
+        // Do not call desktop claim or report an unconfirmed mobile reward as claimed.
+        if (platformOfQuest(q) === "mobile") {
+            showToast({ text: t("mobileClaimInstructions"), variant: "secondary" } as any);
+            openMobileQuestQR();
+            return;
+        }
         const ok = await claimQuestNow(q.id);
         showToast({
             text: ok ? t("autoClaimed", { name: q.name }) : t("autoCaptcha"),
