@@ -112,6 +112,7 @@ function logQuests(quests: QuestInfo[]) {
 let active = false;
 let checking = false;
 let pending = false;
+let initialRewardScanDone = false;
 
 async function checkForChanges() {
     if (!active) return;
@@ -124,7 +125,7 @@ async function checkForChanges() {
         setLang(settings.store.lang);
         const { quests } = readCurrentQuests();
         if (!quests.length) return;
-        if (settings.store.logToConsole) logQuests(quests);
+        if (!settings.store.discreetMode && settings.store.logToConsole) logQuests(quests);
 
         await recordHistory(quests);
 
@@ -141,31 +142,38 @@ async function checkForChanges() {
             return true;
         };
 
+        // Mostrar un recordatorio por sesión si quedan recompensas reconocidas por Discord.
+        if (!initialRewardScanDone) {
+            initialRewardScanDone = true;
+            const pendingRewards = quests.filter(q => q.status === "completed");
+            if (s.notifyClaimable && pendingRewards.length) {
+                notify(t("notifPendingRewardsTitle"), t("notifPendingRewardsBody", { n: pendingRewards.length }));
+                for (const q of pendingRewards) mark(q.id, "claim");
+            }
+        }
+
         for (const q of quests) {
             const isNew = !seen.has(q.id);
             seen.add(q.id);
 
-            if (firstRun) {
-                // Remember what was already true so we don't spam on first run
-                if (q.status === "completed") mark(q.id, "claim");
-                continue;
-            }
+            // El recordatorio inicial de recompensas ya se ha mostrado arriba.
+            if (firstRun) continue;
 
-            if (isNew && s.notifyNew && (q.status === "available" || q.status === "inProgress")) {
+            if (!s.discreetMode && isNew && s.notifyNew && (q.status === "available" || q.status === "inProgress")) {
                 notify(t("notifNewTitle"), `${q.name} — ${t("reward")}: ${q.reward}`);
             }
 
             // Quests que solo valida la app móvil: recordatorio para hacerlas en el teléfono.
-            if (s.notifyMobile !== false && isMobileOnlyQuest(q)
+            if (!s.discreetMode && s.notifyMobile !== false && isMobileOnlyQuest(q)
                 && (q.status === "available" || q.status === "inProgress") && mark(q.id, "mobile")) {
                 notify(t("notifMobileTitle"), `${q.name} — ${t("notifMobileBody")}`);
             }
 
-            if (s.notifyExpiring && q.status !== "claimed" && isExpiringSoon(q, s.expiryHours ?? 24) && mark(q.id, "expiring")) {
+            if (!s.discreetMode && s.notifyExpiring && q.status !== "claimed" && isExpiringSoon(q, s.expiryHours ?? 24) && mark(q.id, "expiring")) {
                 notify(t("notifExpiringTitle"), `${q.name} — ${t("timeLeft")}: ${new Date(q.expiresAt!).toLocaleString()}`);
             }
 
-            if (s.notifyNearComplete && q.status === "inProgress" && q.progress * 100 >= (s.nearCompletePercent ?? 80) && mark(q.id, "near")) {
+            if (!s.discreetMode && s.notifyNearComplete && q.status === "inProgress" && q.progress * 100 >= (s.nearCompletePercent ?? 80) && mark(q.id, "near")) {
                 notify(t("notifNearTitle"), `${q.name}: ${t("notifNearBody", { p: Math.round(q.progress * 100) })}`);
             }
 
@@ -282,6 +290,7 @@ export default definePlugin({
 
     start() {
         active = true;
+        initialRewardScanDone = false;
         lastSavedState = "";
         setLang(settings.store.lang);
         initAuto(notify);

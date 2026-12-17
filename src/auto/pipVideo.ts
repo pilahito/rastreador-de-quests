@@ -21,6 +21,7 @@
 import { t } from "../i18n";
 import { settings } from "../settings";
 import { logger } from "../store";
+import { safeVideoUrl, type VideoPreview } from "../videoPreviews";
 
 let box: HTMLDivElement | null = null;
 let video: HTMLVideoElement | null = null;
@@ -31,10 +32,77 @@ let manualPaused = false;
 let pauseGuard: ReturnType<typeof setTimeout> | undefined;
 let paintMuteButton: (() => void) | undefined;
 
+export type PreviewQueuePhase = "idle" | "playing" | "finished" | "failed";
+export interface PreviewQueueSnapshot {
+    phase: PreviewQueuePhase;
+    position: number;
+    total: number;
+}
+
+interface PreviewSession {
+    list: VideoPreview[];
+    index: number;
+    loading: boolean;
+    onDone?: (phase: "finished" | "failed") => void;
+}
+
+let previewSession: PreviewSession | null = null;
+let previewSnapshot: PreviewQueueSnapshot = { phase: "idle", position: 0, total: 0 };
+const previewListeners = new Set<() => void>();
+
+export function getPreviewQueueSnapshot(): PreviewQueueSnapshot {
+    return previewSnapshot;
+}
+export function subscribePreviewQueue(listener: () => void): () => void {
+    previewListeners.add(listener);
+    return () => { previewListeners.delete(listener); };
+}
+function publishPreview(phase: PreviewQueuePhase, position = 0, total = 0): void {
+    previewSnapshot = { phase, position, total };
+    for (const listener of previewListeners) listener();
+}
+
+function completePreviews(session: PreviewSession, phase: "finished" | "failed"): void {
+    if (previewSession !== session) return;
+    previewSession = null;
+    hidePlayer();
+    publishPreview(phase, Math.min(session.index + 1, session.list.length), session.list.length);
+    session.onDone?.(phase);
+}
+
+async function playNextPreview(session: PreviewSession): Promise<void> {
+    if (previewSession !== session) return;
+    const item = session.list[session.index];
+    if (!item) {
+        completePreviews(session, "finished");
+        return;
+    }
+    publishPreview("playing", session.index + 1, session.list.length);
+    session.loading = true;
+    const played = await playQuestVideo(item.url, item.title);
+    if (previewSession !== session) return;
+    session.loading = false;
+    if (!played) completePreviews(session, "failed");
+}
+
+export function startPreviewQueue(items: readonly VideoPreview[], onDone?: PreviewSession["onDone"]): boolean {
+    if (!settings.store.autoVideoPip || !items.length) return false;
+    hideQuestVideo();
+    const session: PreviewSession = { list: [...items], index: 0, loading: false, onDone };
+    previewSession = session;
+    void playNextPreview(session);
+    return true;
+}
+
+export function stopPreviewQueue(): void {
+    if (previewSession) hideQuestVideo();
+}
+
+
 /** Silenciado por defecto; el botón 🔇/🔊 (o el ajuste) activa el sonido. */
 function soundEnabled(): boolean {
     try {
-        return settings.store.autoVideoSound === true;
+        return !settings.store.discreetMode && settings.store.autoVideoSound === true;
     } catch {
         return false;
     }
@@ -57,6 +125,13 @@ function applySound(): void {
     paintMuteButton?.();
 }
 
+export function refreshDiscreetPlayer(): void {
+    applySound();
+    if (settings.store.discreetMode && video && document.pictureInPictureElement === video) {
+        document.exitPictureInPicture?.().catch(() => { /* el cliente puede no admitir PiP */ });
+    }
+}
+
 function ensureBox(): boolean {
     if (box) {
         applySound();
@@ -73,6 +148,16 @@ function ensureBox(): boolean {
         player.controls = false;
         player.style.display = "none";
         player.addEventListener("pause", scheduleResume);
+        player.addEventListener("ended", () => {
+            const session = previewSession;
+            if (!session || player !== video || !player.ended) return;
+            session.index++;
+            void playNextPreview(session);
+        });
+        player.addEventListener("error", () => {
+            const session = previewSession;
+            if (session && !session.loading && player === video) completePreviews(session, "failed");
+        });
         player.addEventListener("enterpictureinpicture", () => { container.style.display = "none"; });
         player.addEventListener("leavepictureinpicture", () => {
             if (current) container.style.display = "";
@@ -164,7 +249,7 @@ function bindGesture(): void {
         // Los clics dentro del recuadro son para sus botones (silenciar, cerrar…).
         const target = event?.target as HTMLElement | null;
         if (target?.closest?.("#vc-qt-pip-fallback")) return;
-        if (!current || !video || document.pictureInPictureElement) return;
+        if (settings.store.discreetMode || !current || !video || document.pictureInPictureElement) return;
         if (!document.pictureInPictureEnabled) return;
         video.requestPictureInPicture?.().catch(() => { /* se queda en el recuadro */ });
     };
@@ -196,23 +281,13 @@ export async function warmQuestVideoWindow(): Promise<boolean> {
     return ensureBox();
 }
 
-/** Solo vídeos https de los CDN de Discord: nada de URLs arbitrarias. */
-const VIDEO_HOST_RE = /(^|\.)(discordapp\.(com|net)|discord\.com|discord\.media)$/i;
-
-function safeVideoUrl(url: string | undefined): string | null {
-    if (!url) return null;
-    try {
-        const u = new URL(url);
-        if (u.protocol !== "https:") return null;
-        if (!VIDEO_HOST_RE.test(u.hostname)) return null;
-        return u.href;
-    } catch {
-        return null;
-    }
-}
-
 /** Reproduce el vídeo real de una Quest en el recuadro flotante. */
 export async function showQuestVideo(url: string | undefined, title: string): Promise<boolean> {
+    stopPreviewQueue();
+    return playQuestVideo(url, title);
+}
+
+async function playQuestVideo(url: string | undefined, title: string): Promise<boolean> {
     if (!settings.store.autoVideoPip) return false;
     const safe = safeVideoUrl(url);
     if (!safe) {
@@ -245,7 +320,7 @@ export async function showQuestVideo(url: string | undefined, title: string): Pr
             return current === request;
         } catch (retryError) {
             logger.warn("No se pudo reproducir el vídeo real:", retryError);
-            if (current === request) hideQuestVideo();
+            if (current === request) hidePlayer();
             return false;
         }
     }
@@ -253,6 +328,13 @@ export async function showQuestVideo(url: string | undefined, title: string): Pr
 
 /** Deja de reproducir y oculta el recuadro (queda listo para la siguiente Quest). */
 export function hideQuestVideo(): void {
+    const hadSession = !!previewSession;
+    previewSession = null;
+    if (hadSession) publishPreview("idle");
+    hidePlayer();
+}
+
+function hidePlayer(): void {
     current = null;
     manualPaused = false;
     clearTimeout(pauseGuard);

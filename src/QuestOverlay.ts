@@ -489,7 +489,8 @@ function unmount(): void {
 export function startQuestPageOverlay(): void {
     if (routerTimer) return;
     const sync = () => {
-        const active = settings.store.showQuestPageOverlay !== false && isQuestPage();
+        if (!routerTimer) return;
+        const active = !settings.store.discreetMode && settings.store.showQuestPageOverlay !== false && isQuestPage();
         if (active) mount();
         else if (container) unmount();
     };
