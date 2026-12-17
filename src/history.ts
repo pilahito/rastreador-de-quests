@@ -35,8 +35,9 @@ export async function recordHistory(quests: QuestInfo[]): Promise<boolean> {
     let changed = false;
     await DataStore.update<HistoryEntry[]>(HISTORY_KEY, old => {
         const list = Array.isArray(old) ? [...old] : [];
+        const byId = new Map(list.map((entry, idx) => [entry.id, idx]));
         for (const q of done) {
-            const idx = list.findIndex(e => e.id === q.id);
+            const idx = byId.get(q.id) ?? -1;
             const entry: HistoryEntry = {
                 id: q.id,
                 name: q.name,
@@ -46,13 +47,19 @@ export async function recordHistory(quests: QuestInfo[]): Promise<boolean> {
                 claimedAt: q.claimedAt
             };
             if (idx === -1) {
+                byId.set(q.id, list.length);
                 list.push(entry);
                 changed = true;
-            } else if (list[idx].claimedAt !== entry.claimedAt || list[idx].completedAt !== entry.completedAt) {
-                list[idx] = { ...list[idx], ...entry };
-                changed = true;
+            } else {
+                const prior = list[idx];
+                const merged = { ...entry, claimedAt: entry.claimedAt ?? prior.claimedAt, completedAt: entry.completedAt ?? prior.completedAt };
+                if (prior.claimedAt !== merged.claimedAt || prior.completedAt !== merged.completedAt || prior.name !== merged.name || prior.game !== merged.game || prior.reward !== merged.reward) {
+                    list[idx] = merged;
+                    changed = true;
+                }
             }
         }
+        if (!changed && Array.isArray(old)) return old;
         list.sort((a, b) => (b.claimedAt ?? b.completedAt ?? 0) - (a.claimedAt ?? a.completedAt ?? 0));
         return list.slice(0, MAX_ENTRIES);
     });

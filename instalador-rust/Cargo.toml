@@ -1,0 +1,7 @@
+[package]
+name = "rastreador-instalar"
+version = "0.2.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+description = "Instalador local en Rust del Rastreador de Quests para Vencord"

@@ -26,7 +26,8 @@ let box: HTMLDivElement | null = null;
 let video: HTMLVideoElement | null = null;
 let idle: HTMLElement | null = null;
 let current: { url: string; title: string; } | null = null;
-let gestureBound = false;
+let gestureListener: ((event?: Event) => void) | null = null;
+let manualPaused = false;
 let pauseGuard: ReturnType<typeof setTimeout> | undefined;
 let paintMuteButton: (() => void) | undefined;
 
@@ -117,7 +118,29 @@ function ensureBox(): boolean {
             event.stopPropagation();
             closeQuestVideoWindow();
         });
-        bar.append(muteBtn, popBtn, closeBtn);
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = "vc-qt-pip-btn";
+        const paintPlay = () => {
+            playBtn.textContent = player.paused ? "▶" : "⏸";
+            playBtn.title = t(player.paused ? "pipPlay" : "pipPause");
+        };
+        player.addEventListener("play", paintPlay);
+        player.addEventListener("pause", paintPlay);
+        player.addEventListener("ended", paintPlay);
+        playBtn.addEventListener("click", event => {
+            event.stopPropagation();
+            if (player.paused) {
+                manualPaused = false;
+                void player.play().catch(e => logger.warn("No se pudo reanudar el vídeo", e));
+            } else {
+                manualPaused = true;
+                clearTimeout(pauseGuard);
+                player.pause();
+            }
+        });
+        paintPlay();
+        bar.append(playBtn, muteBtn, popBtn, closeBtn);
 
         container.append(player, placeholder, bar);
         // Arranca oculto: solo aparece cuando hay un vídeo real reproduciéndose.
@@ -136,8 +159,7 @@ function ensureBox(): boolean {
 
 /** El navegador exige un gesto para el PiP: en el primer clic/tecla, salta a ventana. */
 function bindGesture(): void {
-    if (gestureBound) return;
-    gestureBound = true;
+    if (gestureListener) return;
     const attempt = (event?: Event) => {
         // Los clics dentro del recuadro son para sus botones (silenciar, cerrar…).
         const target = event?.target as HTMLElement | null;
@@ -146,15 +168,16 @@ function bindGesture(): void {
         if (!document.pictureInPictureEnabled) return;
         video.requestPictureInPicture?.().catch(() => { /* se queda en el recuadro */ });
     };
+    gestureListener = attempt;
     document.addEventListener("pointerdown", attempt, true);
     document.addEventListener("keydown", attempt, true);
 }
 
 function scheduleResume(): void {
-    if (!current || !video) return;
+    if (!current || !video || manualPaused) return;
     clearTimeout(pauseGuard);
     pauseGuard = setTimeout(() => {
-        if (!current || !video || video.ended) return;
+        if (!current || !video || video.ended || manualPaused) return;
         video.play().catch(() => { /* silencio */ });
     }, 300);
 }
@@ -189,15 +212,17 @@ function safeVideoUrl(url: string | undefined): string | null {
 }
 
 /** Reproduce el vídeo real de una Quest en el recuadro flotante. */
-export async function showQuestVideo(url: string | undefined, title: string): Promise<void> {
-    if (!settings.store.autoVideoPip) return;
+export async function showQuestVideo(url: string | undefined, title: string): Promise<boolean> {
+    if (!settings.store.autoVideoPip) return false;
     const safe = safeVideoUrl(url);
     if (!safe) {
         logger.warn("Vídeo de Quest ignorado: la URL no es del CDN de Discord.");
-        return;
+        return false;
     }
     current = { url: safe, title };
-    if (!ensureBox() || !video) return;
+    const request = current;
+    manualPaused = false;
+    if (!ensureBox() || !video) return false;
     applySound();
     try {
         if (video.src !== safe) {
@@ -210,17 +235,26 @@ export async function showQuestVideo(url: string | undefined, title: string): Pr
         video.muted = !soundEnabled();
         await video.play();
         // Si el usuario ya dio permiso antes (PiP activo), se mantiene; si no, queda en el recuadro.
-        if (document.pictureInPictureElement === video) return;
+        return current === request;
     } catch (e) {
         logger.debug("El vídeo de la Quest no se pudo reproducir (CSP o red):", e);
+        if (current !== request || !video || manualPaused) return false;
         video.muted = true;
-        video.play().catch(() => { /* silencio */ });
+        try {
+            await video.play();
+            return current === request;
+        } catch (retryError) {
+            logger.warn("No se pudo reproducir el vídeo real:", retryError);
+            if (current === request) hideQuestVideo();
+            return false;
+        }
     }
 }
 
 /** Deja de reproducir y oculta el recuadro (queda listo para la siguiente Quest). */
 export function hideQuestVideo(): void {
     current = null;
+    manualPaused = false;
     clearTimeout(pauseGuard);
     if (document.pictureInPictureElement) {
         document.exitPictureInPicture?.().catch(() => { /* silencio */ });
@@ -239,6 +273,11 @@ export function hideQuestVideo(): void {
 /** Cierra el recuadro flotante (al descargar el plugin). */
 export function closeQuestVideoWindow(): void {
     hideQuestVideo();
+    if (gestureListener) {
+        document.removeEventListener("pointerdown", gestureListener, true);
+        document.removeEventListener("keydown", gestureListener, true);
+        gestureListener = null;
+    }
     box?.remove();
     box = null;
     video = null;

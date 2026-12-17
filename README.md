@@ -50,7 +50,7 @@
 - **Historial local** de Quests completadas y reclamadas (`DataStore`, solo en tu PC, se puede borrar).
 - Interfaz en **español e inglés** (automático según el idioma de Discord, o fijo en Ajustes).
 
-**Modo automático (opcional, apagado por defecto, exige aceptar un aviso de riesgo):**
+**Modo automático (opcional, apagado en cada arranque, exige aceptar un aviso de riesgo):**
 
 - Acepta la Quest por ti y la completa **una cada vez**, con pausas naturales.
 - Tipos que sabe conducir: **ver vídeo**, **jugar en escritorio**, **actividad** y, como intento,
@@ -58,7 +58,7 @@
   se completa: el plugin lo intenta y te lo dice, no se queda colgado).
 - **Vídeo flotante**: en las Quests de vídeo se reproduce el vídeo real en un recuadro **silenciado** con
   botón **🔇/🔊**. Al hacer clic fuera del recuadro salta a una **ventana flotante (PiP)** que queda por
-  encima, no se pausa y te deja seguir usando el ratón; si se pausa, se reanuda sola.
+  encima, te deja seguir usando el ratón; incluye controles de reproducción y pausa manual. Si el vídeo se interrumpe, intenta reanudarlo salvo que el usuario haya pulsado pausa.
 - **Selector Todas / Seleccionadas**: automatiza todas las Quests permitidas o **solo las que marques con ☆**
   en el panel (`autoScope`). El botón ☆ de cada tarjeta las añade o quita de la selección.
 - **Ritmo humano**: se lo piensa antes de cada acción, deja pausas entre Quests, mantiene el juego
@@ -137,6 +137,20 @@ falla); si quieres conservarlos, usa `-KeepTemp`.
 
 ### macOS / Linux
 
+#### Instalador Rust (Linux, macOS y Windows)
+
+El plugin mantiene TypeScript porque se ejecuta dentro de Vencord. El instalador local se compila en Rust, sin dependencias externas ni permisos de administrador. Necesitas un checkout válido de Vencord y Node/pnpm si quieres compilarlo.
+
+```bash
+cargo build --locked --release --manifest-path instalador-rust/Cargo.toml
+./instalador-rust/target/release/rastreador-instalar preparar --vencord "/ruta/a/Vencord" --compilar
+```
+
+En Windows utiliza `rastreador-instalar.exe`. Sin `--compilar`, el comando solo instala o actualiza las fuentes. Conserva una copia anterior si hay cambios y no modifica tu sesión de Discord. Puedes consultar el estado con `estado --vencord "/ruta/a/Vencord"`. Para Vesktop, selecciona el directorio `dist` de la compilación en Ajustes de desarrollador. Para Discord oficial, sigue el paso de inyección de Vencord.
+
+La automatización permanece apagada al arrancar, incluso si estaba encendida antes de cerrar Discord. El usuario decide explícitamente si activarla.
+
+
 ```bash
 ./scripts/install-vencord-plugin.sh --vencord-dir ../Vencord --build
 ```
@@ -170,6 +184,7 @@ ZIP y los badges históricos no se rompen. La carpeta que se copia a Vencord sig
 | Elegir qué automatizar | En el panel, selector **Todas / Seleccionadas** y botón **☆** en cada Quest para marcar solo las que quieras |
 | Mover / ensanchar el panel | Arrastra la **cabecera** para moverlo; arrastra la **esquina inferior derecha** para ensancharlo (doble clic en la cabecera lo devuelve a su sitio) |
 | Minimizar / maximizar / detener | Botones **—**, **⛶** y **⏹/▶** de la cabecera del panel flotante |
+| Reproducir un anuncio | Botón **▶ Ver anuncio aquí** en las Quests de vídeo que tienen una URL del CDN de Discord. Reproduce el vídeo real; no garantiza que Discord acredite progreso. |
 | Silenciar o sacar el vídeo | Botón **🔇/🔊** en el recuadro del vídeo; **⧉** lo saca a ventana flotante (o haz clic fuera del recuadro) |
 | Quest solo-móvil | Botón **📱 Ver QR en el móvil** (usa el QR oficial de Discord) y **▶ Ver anuncio aquí** para ver el vídeo en el PC; el progreso sigue contando en el teléfono |
 | Ver qué está haciendo | Pestaña **⚙️ Automático**: tarea actual, cola y registro con hora |

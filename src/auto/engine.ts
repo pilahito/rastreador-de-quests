@@ -239,9 +239,12 @@ async function loadSelectedQuests(): Promise<void> {
     }
 }
 
-/** Prepara el motor al cargar el plugin: repara ajustes y reanuda si estaba activo. */
+/** Prepara el motor al cargar: siempre comienza detenido y requiere una acción explícita. */
 export function initAuto(notify: (title: string, body: string) => void): void {
     notifier = notify;
+    // No reanudar automáticamente una sesión anterior.
+    setAutoEnabledHook(null);
+    settings.store.autoEnabled = false;
 
     setAutoEnabledHook(value => {
         if (value) {
@@ -251,21 +254,21 @@ export function initAuto(notify: (title: string, body: string) => void): void {
         }
     });
     setConsentHook(value => {
-        if (!value) stopAuto();
+        if (!value) {
+            settings.store.autoEnabled = false;
+            stopAuto();
+        }
     });
 
     void loadSelectedQuests();
     void repairPresenceIfNeeded();
-    if (settings.store.autoEnabled) {
-        if (hasAutoConsent()) startAuto();
-        else settings.store.autoEnabled = false;
-    }
 }
 
 /** Apaga todo al descargar el plugin. */
 export function shutdownAuto(): void {
     setAutoEnabledHook(null);
     setConsentHook(null);
+    settings.store.autoEnabled = false;
     stopAuto();
     stopAllFakeGames();
     stopFakeStream();
