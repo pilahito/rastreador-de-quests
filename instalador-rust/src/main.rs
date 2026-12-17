@@ -31,6 +31,7 @@ const FILES: &[(&str, &[u8])] = sources![
     "settings.ts",
     "store.ts",
     "style.css",
+    "videoPreviews.ts",
 ];
 const SLOT: &str = "questTracker";
 const LOCK: &str = ".quest-tracker-install.lock";

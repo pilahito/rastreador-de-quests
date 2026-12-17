@@ -16,7 +16,6 @@ import {
     AutoPhase,
     AutoSnapshot,
     cancelAutoQuest,
-    claimQuestNow,
     clearAutoLog,
     getAutoSnapshot,
     getSelectedQuestIds,
@@ -26,7 +25,7 @@ import {
     setQuestSelected,
     subscribeAuto
 } from "./auto/engine";
-import { showQuestVideo, warmQuestVideoWindow } from "./auto/pipVideo";
+import { getPreviewQueueSnapshot, refreshDiscreetPlayer, showQuestVideo, startPreviewQueue, stopPreviewQueue, subscribePreviewQueue, warmQuestVideoWindow } from "./auto/pipVideo";
 import { openAutoConsent } from "./AutoConsent";
 import { clearHistory, getHistory, HistoryEntry } from "./history";
 import { formatDate, formatDuration, StringKey, t } from "./i18n";
@@ -35,6 +34,7 @@ import { platformOfQuest, QuestPlatform } from "./platform";
 import { isExpiringSoon, QuestInfo, QuestStatus, readQuestsFrom, SortKey, sortQuests, TaskCategory } from "./quests";
 import { settings } from "./settings";
 import { getQuestStore, subscribeStore } from "./store";
+import { collectVideoPreviews } from "./videoPreviews";
 
 const STATUS_KEYS: Record<QuestStatus, StringKey> = {
     available: "statusAvailable",
@@ -388,12 +388,8 @@ function QuestsTab({ snapshot }: { snapshot: AutoSnapshot; }) {
         if (autoCompleteQuest(q.id)) showToast({ text: t("autoQueued"), variant: "success" } as any);
     }
 
-    async function claimOne(q: QuestInfo) {
-        const ok = await claimQuestNow(q.id);
-        showToast({
-            text: ok ? t("autoClaimed", { name: q.name }) : t("autoCaptcha"),
-            variant: ok ? "success" : "danger"
-        } as any);
+    function claimOne() {
+        openQuestsInDiscord(settings.store.questRoute || "/quest-home");
     }
 
     const activeEntry = snapshot.activeQuestId ? entryById.get(snapshot.activeQuestId) : undefined;
@@ -657,8 +653,54 @@ function HistoryTab() {
     );
 }
 
+function AdvancedTab({ running }: { running: boolean; }) {
+    const [{ quests }] = useLiveQuests();
+    const items = useMemo(() => collectVideoPreviews(quests), [quests]);
+    const [queue, setQueue] = useState(getPreviewQueueSnapshot);
+    const [discreet, setDiscreet] = useState(() => settings.store.discreetMode);
+    useEffect(() => subscribePreviewQueue(() => setQueue(getPreviewQueueSnapshot())), []);
+
+    function start() {
+        if (running || isAutoRunning()) return;
+        if (!startPreviewQueue(items, phase => showToast({
+            text: t(phase === "finished" ? "previewFinished" : "videoPlaybackFailed"),
+            variant: phase === "finished" ? "success" : "danger"
+        } as any))) showToast({ text: t("previewUnavailable"), variant: "danger" } as any);
+    }
+
+    return (
+        <div className="vc-qt-tab">
+            <div className="vc-qt-card">
+                <div className="vc-qt-body">
+                    <div className="vc-qt-title">{t("previewTitle")}</div>
+                    <div className="vc-qt-meta">{t("previewCount", { n: items.length })}</div>
+                    <div className="vc-qt-hint">{t("previewNotice")}</div>
+                    {queue.phase === "playing" && <div className="vc-qt-meta">{t("previewPlaying", { n: queue.position, total: queue.total })}</div>}
+                    <div className="vc-qt-actions">
+                        <Button size="small" variant="primary" disabled={running || queue.phase === "playing" || !items.length} onClick={start}>{t("previewStart")}</Button>
+                        <Button size="small" variant="secondary" disabled={queue.phase !== "playing"} onClick={stopPreviewQueue}>{t("previewStop")}</Button>
+                    </div>
+                </div>
+            </div>
+            <div className="vc-qt-card">
+                <div className="vc-qt-body">
+                    <div className="vc-qt-title">{t("discreetTitle")}</div>
+                    <div className="vc-qt-hint">{t("discreetNotice")}</div>
+                    <div className="vc-qt-actions">
+                        <Button size="small" variant={discreet ? "secondary" : "primary"} onClick={() => {
+                            settings.store.discreetMode = !discreet;
+                            refreshDiscreetPlayer();
+                            setDiscreet(!discreet);
+                        }}>{t(discreet ? "discreetOff" : "discreetOn")}</Button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 function QuestPanel({ modalProps }: { modalProps: RenderModalProps; }) {
-    const [tab, setTab] = useState<"quests" | "auto" | "history">("quests");
+    const [tab, setTab] = useState<"quests" | "auto" | "history" | "advanced">("quests");
     const snapshot = useAutoSnapshot();
     const running = snapshot.running || isAutoRunning();
 
@@ -675,10 +717,12 @@ function QuestPanel({ modalProps }: { modalProps: RenderModalProps; }) {
                     <Chip active={tab === "quests"} onClick={() => setTab("quests")}>{t("tabQuests")}</Chip>
                     <Chip active={tab === "auto"} onClick={() => setTab("auto")}>⚙️ {t("tabAuto")}</Chip>
                     <Chip active={tab === "history"} onClick={() => setTab("history")}>{t("tabHistory")}</Chip>
+                    <Chip active={tab === "advanced"} onClick={() => setTab("advanced")}>{t("tabAdvanced")}</Chip>
                 </div>
                 {tab === "quests" && <QuestsTab snapshot={snapshot} />}
                 {tab === "auto" && <AutoTab snapshot={snapshot} />}
                 {tab === "history" && <HistoryTab />}
+                {tab === "advanced" && <AdvancedTab running={running} />}
                 <div className="vc-qt-footer">
                     {running ? `⚠️ ${t("autoFooter")}` : `🔒 ${t("readOnlyFooter")}`}
                 </div>

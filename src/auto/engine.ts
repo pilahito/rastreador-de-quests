@@ -9,8 +9,8 @@
  *
  * Qué hace, en una frase: acepta la Quest, convence al propio cliente de Discord de que
  * estás viendo el vídeo / jugando / en la actividad (o manda los latidos de actividad
- * que el cliente mandaría), espera a que Discord acredite el progreso y, si lo activas,
- * reclama la recompensa. Una tarea cada vez y con pausas, sin martillear la API.
+ * que el cliente mandaría) y espera a que Discord acredite el progreso. El canje se
+ * realiza manualmente en la interfaz de Discord.
  *
  * Límites que NO cruza nunca:
  *  - no automatiza logros dentro de actividades (los valida el backend, no el cliente);
@@ -49,7 +49,6 @@ import {
     TaskType
 } from "./pure";
 import {
-    claimReward,
     enrollQuest,
     errorMessage,
     fetchApplication,
@@ -119,9 +118,6 @@ const sessionBlocked = new Set<string>();
 /** Reintentos de Quests que fallaron por algo probablemente temporal. */
 const retryAt = new Map<string, number>();
 const retryAttempts = new Map<string, number>();
-/** Recompensas que fallaron al reclamar (captcha): no se reintentan en bucle. */
-const claimFailed = new Set<string>();
-let lastClaimSweep = 0;
 const entries = new Map<string, AutoEntry>();
 let logLines: AutoLogLine[] = [];
 let snapshot: AutoSnapshot = { running: false, activeQuestId: null, entries: [], log: [] };
@@ -152,7 +148,7 @@ function publish(): void {
 
 function addLog(level: AutoLogLine["level"], text: string): void {
     logLines = [...logLines, { time: Date.now(), level, text }].slice(-LOG_LIMIT);
-    if (settings.store.autoLogToConsole) logger.info(`[auto] ${text}`);
+    if (!settings.store.discreetMode && settings.store.autoLogToConsole) logger.info(`[auto] ${text}`);
     publish();
 }
 
@@ -430,24 +426,6 @@ export function setAutoEnabled(enabled: boolean): boolean {
     return true;
 }
 
-/** Reclama una recompensa a petición del usuario (botón del panel). */
-export async function claimQuestNow(questId: string): Promise<boolean> {
-    const quest = findRawQuest(questId);
-    const name = quest ? questName(quest) : questId;
-    setEntry(questId, name, { phase: "claiming", detail: t("autoClaiming") });
-    try {
-        await claimReward(questId);
-        setEntry(questId, name, { phase: "claimed", detail: t("autoClaimedDetail") });
-        addLog("success", t("autoClaimed", { name }));
-        return true;
-    } catch (e) {
-        setEntry(questId, name, { phase: "done", detail: t("autoClaimManually"), error: t("autoCaptcha") });
-        addLog("warn", `${t("autoClaimNowFailed")}: ${errorMessage(e)}`);
-        notifyAuto(t("notifAutoClaimFailedTitle"), t("notifAutoClaimFailedBody", { name }));
-        return false;
-    }
-}
-
 /** Vacía el registro del panel. */
 export function clearAutoLog(): void {
     logLines = [];
@@ -457,28 +435,6 @@ export function clearAutoLog(): void {
 /* ------------------------------------------------------------------ */
 /* Bucle de selección / scheduler                                      */
 /* ------------------------------------------------------------------ */
-
-/** Reclama recompensas ya completadas que quedaron pendientes (una por vuelta). */
-async function claimSweep(): Promise<void> {
-    if (!settings.store.autoClaimRewards || !hasAutoConsent()) return;
-    if (Date.now() - lastClaimSweep < 20_000) return;
-    lastClaimSweep = Date.now();
-    try {
-        const target = readRawQuests().find(quest => {
-            const id = String(quest?.id ?? "");
-            return id
-                && !claimFailed.has(id)
-                && !!quest.userStatus?.completedAt
-                && !quest.userStatus?.claimedAt
-                && !isExpired(quest);
-        });
-        if (!target) return;
-        const ok = await claimQuestNow(String(target.id));
-        if (!ok) claimFailed.add(String(target.id));
-    } catch (e) {
-        logger.debug("No se pudieron reclamar recompensas pendientes", e);
-    }
-}
 
 async function tick(): Promise<void> {
     if (ticking || !running) return;
@@ -507,8 +463,6 @@ async function tick(): Promise<void> {
             return;
         }
 
-        await claimSweep();
-        if (!alive(gen) || activeQuestId) return;
 
         const quests = readRawQuests();
         const candidate = pickCandidate(quests);
@@ -966,55 +920,22 @@ function waitForHeartbeat(
 /* ------------------------------------------------------------------ */
 
 async function finishQuest(id: string, name: string, detected: DetectedTask, target: number, gen: number, current?: number): Promise<void> {
+    if (!alive(gen)) return;
     manualQueue = manualQueue.filter(x => x !== id);
     consecutiveFailures = 0;
     sessionCompleted++;
     retryAt.delete(id);
     retryAttempts.delete(id);
-    claimFailed.delete(id);
-    const cur = current ?? target;
-
-    if (!settings.store.autoClaimRewards) {
-        setEntry(id, name, {
-            phase: "done",
-            taskType: detected.type,
-            cur,
-            max: target,
-            detail: t("autoClaimManually")
-        });
-        addLog("success", t("autoCompleted", { name }));
-        notifyAuto(t("notifAutoDoneTitle"), t("notifAutoDoneBody", { name }));
-        return;
-    }
-
-    setEntry(id, name, { phase: "claiming", taskType: detected.type, cur, max: target, detail: t("autoClaiming") });
-    // Un humano tarda un poco en ir a reclamar la recompensa.
-    if (!await think(gen, 8000, 30000)) return;
-    try {
-        const response: any = await claimReward(id);
-        const claimed = response?.body?.claimed_at != null || response?.status === 204;
-        if (!alive(gen)) return;
-        if (claimed) {
-            setEntry(id, name, { phase: "claimed", taskType: detected.type, cur, max: target, detail: t("autoClaimedDetail") });
-            addLog("success", t("autoClaimed", { name }));
-            notifyAuto(t("notifAutoClaimedTitle"), t("notifAutoClaimedBody", { name }));
-        } else {
-            setEntry(id, name, { phase: "done", taskType: detected.type, cur, max: target, detail: t("autoClaimManually") });
-            addLog("warn", t("autoClaimUnconfirmed", { name }));
-        }
-    } catch (e) {
-        // Lo más habitual aquí es que Discord pida captcha: se deja para el usuario.
-        setEntry(id, name, {
-            phase: "done",
-            taskType: detected.type,
-            cur,
-            max: target,
-            detail: t("autoClaimManually"),
-            error: t("autoCaptcha")
-        });
-        addLog("warn", `${t("autoCaptcha")} ${errorMessage(e)}`);
-        notifyAuto(t("notifAutoDoneTitle"), t("notifAutoDoneBody", { name }));
-    }
+    setEntry(id, name, {
+        phase: "done",
+        taskType: detected.type,
+        cur: current ?? target,
+        max: target,
+        detail: t("autoClaimManually")
+    });
+    addLog("success", t("autoCompleted", { name }));
+    // El rastreador avisa cuando el store de Discord reconoce la recompensa.
+    // No se realiza ninguna petición de canje desde el motor.
 }
 
 function failQuest(id: string, name: string, reason: string): void {

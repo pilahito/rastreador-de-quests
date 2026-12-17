@@ -20,7 +20,7 @@ jobs:
           node-version: 24
 
       - name: Ejecutar pruebas
-        run: node --test tests/auto.test.mjs
+        run: node --test tests/*.test.mjs
 
   build:
     name: Compila dentro de Vencord
@@ -58,6 +58,17 @@ jobs:
         working-directory: vencord
         run: pnpm build
 
+      - name: Preparar Vencord para Vesktop
+        run: |
+          test -f vencord/dist/vencordDesktopRenderer.js
+          printf '{}\n' > vencord/dist/package.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vencord-dist-linux
+          path: vencord/dist/
+          if-no-files-found: error
+
   instalador-rust:
     name: Pruebas del instalador Rust
     strategy:
@@ -68,3 +79,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --locked --manifest-path instalador-rust/Cargo.toml
       - run: cargo build --locked --release --manifest-path instalador-rust/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-rust-${{ matrix.os }}
+          path: |
+            instalador-rust/target/release/rastreador-instalar
+            instalador-rust/target/release/rastreador-instalar.exe
+          if-no-files-found: error

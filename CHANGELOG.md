@@ -5,6 +5,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## Próxima versión
 
+- Nueva pestaña Avanzado: cola de anuncios reales para escritorio y móvil y modo discreto de interfaz, sin alterar el progreso.
+- Canje exclusivamente manual en Discord. Aviso de recompensas pendientes al iniciar y nuevas recompensas reconocidas por el cliente.
+
+
 - Instalador Rust multiplataforma con detección de instalación, copia de seguridad y compilación opcional.
 - Automatización siempre desactivada al abrir Discord; no reanuda una sesión anterior.
 - Reproductor de anuncios disponible también en las Quests de vídeo de escritorio: controles reproducir/pausar y aviso de error de reproducción.

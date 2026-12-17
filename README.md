@@ -62,11 +62,18 @@
 - **Selector Todas / Seleccionadas**: automatiza todas las Quests permitidas o **solo las que marques con ☆**
   en el panel (`autoScope`). El botón ☆ de cada tarjeta las añade o quita de la selección.
 - **Ritmo humano**: se lo piensa antes de cada acción, deja pausas entre Quests, mantiene el juego
-  "abierto" un rato más tras completar y espera antes de reclamar.
-- Al terminar **no reclama solo** salvo que lo actives: puedes reclamar con un clic desde el panel o en Discord.
+  "abierto" un rato más tras completar.
+- Al terminar **nunca reclama solo**: abre Misiones y reclama manualmente en la interfaz de Discord.
 - Si Discord marca la cuenta con una **suspensión de Quests**, el motor **se para solo** y te avisa.
 - Todo lo que simula (juego, stream, ajuste de actividad) **se limpia al detener**: no deja nada a medias.
 - Puedes lanzar **una sola Quest** con el botón **Auto** de su tarjeta, sin encender el interruptor maestro.
+
+## Avanzado: anuncios en PC y modo discreto
+
+- Reproduce una cola de anuncios reales disponibles (incluidas las misiones móviles con un vídeo accesible) solo al pulsar iniciar. La cola empieza apagada cada sesión.
+- El progreso y las recompensas dependen exclusivamente del estado que reconozca Discord; la vista previa no acredita por sí sola una misión que exija móvil o consola.
+- El modo discreto de interfaz está desactivado por defecto. Oculta el panel flotante, silencia el vídeo y reduce avisos secundarios y depuración. No modifica telemetría ni identificadores de Discord.
+- Se muestran avisos de recompensas pendientes al iniciar y cuando el cliente reconoce nuevas; el canje es siempre manual.
 
 ## Aviso de riesgo
 
@@ -87,7 +94,7 @@
   la actividad, no el cliente, y suplantarlos es la parte más arriesgada de todas.
 - ❌ **No automatiza consola ni móvil** (`PLAY_ON_XBOX`, `PLAY_ON_PLAYSTATION`, `WATCH_VIDEO_ON_MOBILE`).
 - ❌ **No evade detección**: no inventa fingerprints, no bloquea telemetría ni oculta peticiones.
-- ❌ **No reclama nada de forma irreversible**: la recompensa la decides tú (auto-reclamar apagado por defecto).
+- ❌ **No reclama recompensas automáticamente**: el canje siempre se realiza manualmente en Discord.
 
 ## Seguridad
 
@@ -212,14 +219,14 @@ ZIP y los badges históricos no se rompen. La carpeta que se copia a Vencord sig
 | `autoConsent` | ⚠️ Acepto el riesgo (obligatorio para activar) | `false` |
 | `autoEnabled` | Interruptor maestro del modo automático | `false` |
 | `autoAccept` | Aceptar la Quest antes de empezar | `true` |
-| `autoClaimRewards` | Reclamar al terminar (puede pedir captcha) | `false` |
+| `discreetMode` | Modo discreto de interfaz, conserva avisos de recompensa | `false` |
 | `autoVideos` | Quests de ver vídeo | `true` |
 | `autoGames` | Quests de jugar en escritorio (simula un proceso) | `true` |
 | `autoActivities` | Quests de actividad (heartbeat) | `true` |
 | `autoStreams` | Intentar Quests de stream (normalmente no se completan) | `false` |
 | `autoHideActivity` | Ocultar "Jugando X" mientras dura el spoof y restaurarlo después | `true` |
 | `autoLogToConsole` | Escribir el registro automático también en la consola | `false` |
-| `autoHumanPacing` | Ritmo humano: pausas antes/entre acciones y esperas al reclamar | `true` |
+| `autoHumanPacing` | Pausas antes y entre acciones | `true` |
 | `autoFastPacing` | Ritmo rápido: acorta las pausas al ~40 % | `false` |
 | `autoSessionLimit` | Parar la automatización tras X minutos (0 = sin límite) | `0` |
 | `autoStopAfterQuests` | Parar tras completar X Quests en la sesión (0 = sin límite) | `0` |
@@ -289,7 +296,7 @@ Riesgo real: Discord sanciona la automatización de Quests desde 2026. El plugin
 de activarse, pero la decisión y el riesgo son tuyos.
 
 **¿Reclama las recompensas solo?**
-No por defecto. `autoClaimRewards` está apagado; cuando lo activas, puede fallar por captcha y te avisa.
+No. El motor nunca reclama recompensas. Abre Misiones y reclama tú, incluso si hay un captcha.
 
 **¿Se queda algo modificado si cierro Discord a mitad?**
 El fake de juego se va con el proceso. El ajuste "Mostrar actividad" se repara solo en la siguiente carga.
@@ -342,7 +349,7 @@ rastreador-de-quests/
 │   ├── QuestOverlay.ts    # panel flotante en Misiones (arrastrar, tamaño, %, controles)
 │   ├── AutoConsent.tsx    # aviso de riesgo antes de activar
 │   ├── auto/
-│   │   ├── engine.ts      # motor: cola, tareas, reclamar, parada, ritmo humano
+│   │   ├── engine.ts      # motor: cola, tareas y parada
 │   │   ├── questApi.ts    # enroll / claim / video-progress / heartbeat
 │   │   ├── gameSpoof.ts   # spoof de RunningGameStore + restore
 │   │   ├── streamSpoof.ts # spoof de ApplicationStreamingStore + restore
@@ -425,7 +432,7 @@ Vencord, Discord ni a los proyectos de referencia.
 
 - Tracker: quest panel, real progress, notifications, history, search/filters, i18n.
 - Automation (opt-in, risk notice required): accepts and completes video / play-on-desktop / activity quests
-  one at a time, optional auto-claim, stream best-effort, never touches achievement-in-activity or console/mobile.
+  one at a time, manual reward claim only, stream best-effort, never touches achievement-in-activity or console/mobile.
 - It never solves captchas, never asks for OAuth, never sends your token anywhere and stops itself if Discord
   reports a quest-access suspension. Everything it spoofs is cleaned up on stop.
 - **Discord sanctions quest automation since 2026** (quest lock + account standing notice). The call is yours.

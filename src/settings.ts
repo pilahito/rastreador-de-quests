@@ -107,15 +107,6 @@ export const settings = definePluginSettings({
             "las que hayas aceptado tú en Discord.",
         default: true
     },
-    autoClaimRewards: {
-        type: OptionType.BOOLEAN,
-        description:
-            "Claim the reward right after completing a quest. Discord may ask for a captcha: then the claim fails " +
-            "and the panel tells you to do it by hand (the plugin never bypasses a captcha). Off by default so the " +
-            "decision to claim stays yours. / Reclamar la recompensa al terminar. Si Discord pide captcha, el plugin " +
-            "no lo salta: te avisa para que lo hagas tú. Apagado por defecto.",
-        default: false
-    },
     autoVideos: {
         type: OptionType.BOOLEAN,
         description: "Automate WATCH_VIDEO quests / Automatizar Quests de ver vídeo",
@@ -234,6 +225,11 @@ export const settings = definePluginSettings({
         markers: [0, 25, 50, 75, 100],
         default: 60,
         stickToMarkers: true
+    },
+    discreetMode: {
+        type: OptionType.BOOLEAN,
+        description: "Modo discreto de interfaz (avanzado): oculta el panel flotante, silencia avisos secundarios y vídeo; conserva avisos de recompensa. / Discreet interface mode: hide overlay, mute secondary notices and video, keep reward notices.",
+        default: false
     },
     showQuestPageOverlay: {
         type: OptionType.BOOLEAN,
