@@ -58,7 +58,7 @@
   se completa: el plugin lo intenta y te lo dice, no se queda colgado).
 - **Vídeo flotante**: en las Quests de vídeo se reproduce el vídeo real en un recuadro **silenciado** con
   botón **🔇/🔊**. Al hacer clic fuera del recuadro salta a una **ventana flotante (PiP)** que queda por
-  encima, no se pausa y te deja seguir usando el ratón; si se pausa, se reanuda sola.
+  encima, te deja seguir usando el ratón; incluye controles de reproducción y pausa manual. Si el vídeo se interrumpe, intenta reanudarlo salvo que el usuario haya pulsado pausa.
 - **Selector Todas / Seleccionadas**: automatiza todas las Quests permitidas o **solo las que marques con ☆**
   en el panel (`autoScope`). El botón ☆ de cada tarjeta las añade o quita de la selección.
 - **Ritmo humano**: se lo piensa antes de cada acción, deja pausas entre Quests, mantiene el juego
@@ -184,6 +184,7 @@ ZIP y los badges históricos no se rompen. La carpeta que se copia a Vencord sig
 | Elegir qué automatizar | En el panel, selector **Todas / Seleccionadas** y botón **☆** en cada Quest para marcar solo las que quieras |
 | Mover / ensanchar el panel | Arrastra la **cabecera** para moverlo; arrastra la **esquina inferior derecha** para ensancharlo (doble clic en la cabecera lo devuelve a su sitio) |
 | Minimizar / maximizar / detener | Botones **—**, **⛶** y **⏹/▶** de la cabecera del panel flotante |
+| Reproducir un anuncio | Botón **▶ Ver anuncio aquí** en las Quests de vídeo que tienen una URL del CDN de Discord. Reproduce el vídeo real; no garantiza que Discord acredite progreso. |
 | Silenciar o sacar el vídeo | Botón **🔇/🔊** en el recuadro del vídeo; **⧉** lo saca a ventana flotante (o haz clic fuera del recuadro) |
 | Quest solo-móvil | Botón **📱 Ver QR en el móvil** (usa el QR oficial de Discord) y **▶ Ver anuncio aquí** para ver el vídeo en el PC; el progreso sigue contando en el teléfono |
 | Ver qué está haciendo | Pestaña **⚙️ Automático**: tarea actual, cola y registro con hora |

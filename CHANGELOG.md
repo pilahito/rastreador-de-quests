@@ -7,6 +7,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 - Instalador Rust multiplataforma con detección de instalación, copia de seguridad y compilación opcional.
 - Automatización siempre desactivada al abrir Discord; no reanuda una sesión anterior.
+- Reproductor de anuncios disponible también en las Quests de vídeo de escritorio: controles reproducir/pausar y aviso de error de reproducción.
 - Historial preserva las fechas de finalización y canje al recibir actualizaciones parciales.
 - Evita temporizadores del rastreador al detener el plugin y evita preparar PiP al apagar el motor.
 

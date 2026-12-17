@@ -248,17 +248,19 @@ function QuestCard({ q, entry, selected, onAuto, onClaim, onCancel, onToggleSele
                             📱 {t("mobileQR")}
                         </Button>
                     )}
-                    {platformOfQuest(q) === "mobile" && q.videoUrl && (
+                    {q.videoUrl && q.tasks.some(task => task.category === "video") && (
                         <Button
                             size="small"
                             variant="secondary"
-                            title={t("mobileAdHint")}
+                            title={t(platformOfQuest(q) === "mobile" ? "mobileAdHint" : "desktopAdHint")}
                             onClick={() => {
                                 if (!settings.store.autoVideoPip) {
                                     showToast({ text: t("mobileAdOff"), variant: "danger" } as any);
                                     return;
                                 }
-                                void showQuestVideo(q.videoUrl, q.name);
+                                void showQuestVideo(q.videoUrl, q.name).then(played => {
+                                    if (!played) showToast({ text: t("videoPlaybackFailed"), variant: "danger" } as any);
+                                });
                             }}
                         >
                             ▶ {t("mobileAd")}
