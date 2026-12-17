@@ -3,6 +3,13 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [SemVer](https://semver.org/lang/es/).
 
+## Próxima versión
+
+- Instalador Rust multiplataforma con detección de instalación, copia de seguridad y compilación opcional.
+- Automatización siempre desactivada al abrir Discord; no reanuda una sesión anterior.
+- Historial preserva las fechas de finalización y canje al recibir actualizaciones parciales.
+- Evita temporizadores del rastreador al detener el plugin y evita preparar PiP al apagar el motor.
+
 ## [2.4.1] — 2026-11-17
 
 ### Añadido

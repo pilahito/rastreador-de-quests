@@ -57,3 +57,14 @@ jobs:
       - name: Compilar
         working-directory: vencord
         run: pnpm build
+
+  instalador-rust:
+    name: Pruebas del instalador Rust
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --manifest-path instalador-rust/Cargo.toml
+      - run: cargo build --locked --release --manifest-path instalador-rust/Cargo.toml

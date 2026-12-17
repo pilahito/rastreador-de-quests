@@ -27,3 +27,6 @@ Thumbs.db
 # Env / Entorno
 .env
 .env.local
+
+# Rust installer build output
+/instalador-rust/target/

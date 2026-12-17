@@ -87,9 +87,10 @@ function notify(title: string, body: string) {
 /** Activa o desactiva el modo automático; si falta el aviso de riesgo, lo abre. */
 function toggleAutomation() {
     setLang(settings.store.lang);
-    // Aprovecha el clic (gesto de usuario) para dejar lista la ventana flotante del vídeo.
-    if (settings.store.autoVideoPip) void warmQuestVideoWindow();
-    if (!hasAutoConsent()) {
+    const next = !(settings.store.autoEnabled || isAutoRunning());
+    // Solo preparar el vídeo cuando se quiere iniciar, nunca al detener.
+    if (next && settings.store.autoVideoPip) void warmQuestVideoWindow();
+    if (next && !hasAutoConsent()) {
         showToast({ text: t("autoConsentNeeded"), variant: "danger" } as any);
         openAutoConsent(() => {
             // El motor arranca solo con el cambio del ajuste.
@@ -97,7 +98,6 @@ function toggleAutomation() {
         });
         return;
     }
-    const next = !(settings.store.autoEnabled || isAutoRunning());
     setAutoEnabled(next);
     showToast({ text: t(next ? "autoStarted" : "autoStopped"), variant: next ? "success" : "secondary" } as any);
 }
@@ -109,10 +109,12 @@ function logQuests(quests: QuestInfo[]) {
     }
 }
 
+let active = false;
 let checking = false;
 let pending = false;
 
 async function checkForChanges() {
+    if (!active) return;
     if (checking) {
         pending = true;
         return;
@@ -127,6 +129,7 @@ async function checkForChanges() {
         await recordHistory(quests);
 
         const state = await loadState();
+        if (!active) return;
         const s = settings.store;
         const firstRun = state.seen.length === 0;
         const seen = new Set(state.seen);
@@ -196,6 +199,7 @@ async function checkForChanges() {
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleCheck() {
+    if (!active) return;
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => void checkForChanges(), 1500);
 }
@@ -206,6 +210,7 @@ let intervalTimer: ReturnType<typeof setInterval> | undefined;
 let lastSavedState = "";
 
 function attachToStore(attempt = 0) {
+    if (!active) return;
     if (getQuestStore(attempt > 0)) {
         unsubscribeStore = subscribeStore(scheduleCheck);
         scheduleCheck();
@@ -276,6 +281,8 @@ export default definePlugin({
     openPanel: openQuestPanel,
 
     start() {
+        active = true;
+        lastSavedState = "";
         setLang(settings.store.lang);
         initAuto(notify);
         startQuestPageOverlay();
@@ -301,6 +308,8 @@ export default definePlugin({
     },
 
     stop() {
+        active = false;
+        pending = false;
         clearTimeout(retryTimer);
         clearTimeout(debounceTimer);
         clearInterval(intervalTimer);

@@ -50,7 +50,7 @@
 - **Historial local** de Quests completadas y reclamadas (`DataStore`, solo en tu PC, se puede borrar).
 - Interfaz en **español e inglés** (automático según el idioma de Discord, o fijo en Ajustes).
 
-**Modo automático (opcional, apagado por defecto, exige aceptar un aviso de riesgo):**
+**Modo automático (opcional, apagado en cada arranque, exige aceptar un aviso de riesgo):**
 
 - Acepta la Quest por ti y la completa **una cada vez**, con pausas naturales.
 - Tipos que sabe conducir: **ver vídeo**, **jugar en escritorio**, **actividad** y, como intento,
@@ -136,6 +136,20 @@ falla); si quieres conservarlos, usa `-KeepTemp`.
 > Git/Node. Verifica el ZIP con `SHA256SUMS.txt` de la release si quieres asegurarte.
 
 ### macOS / Linux
+
+#### Instalador Rust (Linux, macOS y Windows)
+
+El plugin mantiene TypeScript porque se ejecuta dentro de Vencord. El instalador local se compila en Rust, sin dependencias externas ni permisos de administrador. Necesitas un checkout válido de Vencord y Node/pnpm si quieres compilarlo.
+
+```bash
+cargo build --locked --release --manifest-path instalador-rust/Cargo.toml
+./instalador-rust/target/release/rastreador-instalar preparar --vencord "/ruta/a/Vencord" --compilar
+```
+
+En Windows utiliza `rastreador-instalar.exe`. Sin `--compilar`, el comando solo instala o actualiza las fuentes. Conserva una copia anterior si hay cambios y no modifica tu sesión de Discord. Puedes consultar el estado con `estado --vencord "/ruta/a/Vencord"`. Para Vesktop, selecciona el directorio `dist` de la compilación en Ajustes de desarrollador. Para Discord oficial, sigue el paso de inyección de Vencord.
+
+La automatización permanece apagada al arrancar, incluso si estaba encendida antes de cerrar Discord. El usuario decide explícitamente si activarla.
+
 
 ```bash
 ./scripts/install-vencord-plugin.sh --vencord-dir ../Vencord --build
