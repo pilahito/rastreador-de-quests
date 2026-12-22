@@ -12,11 +12,15 @@ const videoLabels = new Set([
     "continuar viendo", "watch the video", "watch an ad", "watch ad", "play video",
     "continue video", "assistir video", "reproduzir video", "continuar assistindo",
     "reproducir el video", "ver video de la mision", "ver el video de la mision",
-    "watch quest video", "play quest video", "continue watching video"
+    "watch quest video", "play quest video", "continue watching video",
+    "ver video de mision", "ver video promocional", "reproducir anuncio",
+    "watch promotional video", "watch the ad", "ver anuncio de la mision"
 ]);
 
 export function esAccionVideo(label: string): boolean {
-    return videoLabels.has(normalizar(label));
+    const value = normalizar(label).replace(/\s*[·–—-]?\s*\(?(?:\d+\s*(?:s|seg|segundos|sec|seconds|min|minutos|minutes))\)?$/, "").trim();
+    return videoLabels.has(value) ||
+        /^(?:ver (?:el |un )?video|watch (?:the |a )?video) (?:para ganar|to earn) \d+ (?:orbs|orbes)$/.test(value);
 }
 
 export function puedeAbrirVideo(q: { status: string; tasks: readonly { key: string; category: string }[] }): boolean {
@@ -87,4 +91,17 @@ export function videoConfirmado(q?: VideoQuest): boolean {
     if (q.status === "completed" || q.status === "claimed") return true;
     const videos = q.tasks.filter(t => t.category === "video" && !/MOBILE|XBOX|PLAYSTATION|CONSOLE/i.test(t.key));
     return videos.length > 0 && videos.every(t => !!t.target && t.target > 0 && (t.value ?? 0) >= t.target);
+}
+
+// Discord muestra títulos de marketing distintos a veces del nombre interno.
+export function tituloMision(label: string): string {
+    return normalizar(label).replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+        .replace(/^(?:mision(?: de)?|quest(?: for)?|missao(?: de)?|welcome to|bienvenido a)\s+/, "").trim();
+}
+
+// El ID de una imagen oficial de la tarjeta es una señal más fuerte que el texto.
+export function idAssetMision(raw: string | undefined): string | undefined {
+    const u = destinoHttps(raw);
+    if (!u || !CDN.has(u.hostname)) return;
+    return /^\/quests\/([0-9]+)\//.exec(u.pathname)?.[1];
 }

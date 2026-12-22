@@ -122,9 +122,12 @@ function avanzar(s: Sesion, inicial = false) {
     s.pauseButton.disabled = true;
     const prev = new Map(existentes.map(v => [v, v.currentSrc || v.src]));
     const destino = q.videoUrl;
-    abrirMision(q, quests.map(x => x.name), true, abierto => {
+    abrirMision(q, quests.map(x => x.name), true, (abierto, motivo) => {
         if (sesion !== s) return;
-        if (!abierto) { aviso(s, t("queueNoButton")); return; }
+        if (!abierto) {
+            aviso(s, q.name + " · " + t(motivo === "card" ? "queueCardMissing" : motivo === "ambiguous" ? "queueAmbiguous" : motivo === "blocked" ? "queueBlocked" : "queueNoButton"));
+            return;
+        }
         if (s.status) s.status.textContent = t("queueFindingPlayer");
         let intentos = 0;
         const detectar = () => {

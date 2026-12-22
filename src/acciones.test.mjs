@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { esAccionVideo, puedeAbrirVideo, destinoHttps, imagenPrivada, siguienteVideo, siguienteJuego, permitePip, colaVideos, esVideoDecorativo, mismaFuenteVideo, videoConfirmado } from "./acciones.ts";
+import { esAccionVideo, puedeAbrirVideo, destinoHttps, imagenPrivada, siguienteVideo, siguienteJuego, permitePip, colaVideos, esVideoDecorativo, mismaFuenteVideo, videoConfirmado, tituloMision, idAssetMision } from "./acciones.ts";
 
 test("solo controles de vídeo oficiales inequívocos", () => {
     for (const label of ["Ver vídeo", "Iniciar misión de vídeo", "Watch Video", "Resume video"]) assert.ok(esAccionVideo(label));
@@ -86,4 +86,15 @@ test("la confirmación se lee exclusivamente de la misión oficial", () => {
     assert.ok(videoConfirmado({...q,tasks:[{...q.tasks[0],value:60}]}));
     assert.ok(videoConfirmado({...q,status:"completed"}));
     assert.ok(!videoConfirmado(undefined));
+});
+
+test("reconoce el título de marketing de la captura sin confundir otras misiones", () => {
+    assert.equal(tituloMision("Welcome to Motorfest!"),tituloMision("MISIÓN MOTORFEST"));
+    assert.equal(tituloMision("MISIÓN ROYAL KINGDOM"),tituloMision("Royal Kingdom"));
+    assert.notEqual(tituloMision("MISIÓN ROYAL KINGDOM"),tituloMision("Kingdom Come"));
+});
+test("identifica assets oficiales por ID exacto, no por una URL ajena", () => {
+    assert.equal(idAssetMision("https://cdn.discordapp.com/quests/1234/hero.png"),"1234");
+    assert.equal(idAssetMision("https://evil.example/quests/1234/hero.png"),undefined);
+    assert.equal(idAssetMision("https://cdn.discordapp.com/quests/12345/hero.png"),"12345");
 });
