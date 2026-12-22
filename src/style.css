@@ -933,3 +933,126 @@
 .vc-qt-overlay {
     contain: layout paint;
 }
+
+/* Accents scoped to the tracker, never Discord globally. */
+[data-qt-theme="steel"] { --qt-accent: #5291ce; }
+[data-qt-theme="lilac"] { --qt-accent: #a181d6; }
+[data-qt-theme] .vc-qt-progress-fill { background: var(--qt-accent, var(--brand-500)); }
+[data-qt-theme="steel"] .vc-qt-chip-active,
+[data-qt-theme="lilac"] .vc-qt-chip-active { box-shadow: inset 0 0 0 2px var(--qt-accent); }
+.vc-qt-preferences select {
+    background: var(--background-secondary, #212329);
+    color: var(--text-normal, #f1f3f5);
+    border: 1px solid var(--background-modifier-accent, #5e6272);
+    border-radius: 6px;
+    padding: 4px 8px;
+}
+
+.vc-qt-console-guide {
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-accent);
+    border-radius: 9px;
+    padding: 8px 10px;
+}
+.vc-qt-console-guide summary { cursor: pointer; color: var(--header-primary); font-weight: 600; }
+.vc-qt-console-guide ol { padding-inline-start: 20px; margin-block: 8px; }
+.vc-qt-console-guide li { margin-block: 4px; }
+.vc-qt-console-guide p { color: var(--text-muted); margin-block: 8px; font-size: 12px; }
+
+/* Icono del rastreador: mismo símbolo en panel, overlay y chat. */
+.vc-qt-brand, .vc-qt-overlay-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    vertical-align: middle;
+}
+.vc-qt-brand svg, .vc-qt-overlay-title svg { flex: 0 0 auto; }
+.vc-qt-brand-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.vc-qt-quick {
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-wrap:wrap;
+    margin-top:6px;
+}
+.vc-qt-quick > button:first-child { flex: 1 1 auto; min-width: 90px; padding-inline: 8px; }
+.vc-qt-quick > button:disabled { opacity:.45; cursor:not-allowed; }
+.vc-qt-quick > button[aria-pressed="true"] { border-color:#818cf8; color:#c7d2fe; }
+
+/* Pastilla compacta de una sola línea, sin paneles ni texto que tapen el chat. */
+.vc-qt-overlay-mode-mini {
+    box-sizing: border-box;
+    padding: 5px 6px;
+    border-radius: 9px;
+    min-height: 34px;
+    overflow: hidden;
+    gap: 0;
+}
+.vc-qt-overlay-mode-mini .vc-qt-overlay-head { gap: 4px; }
+.vc-qt-overlay-mode-mini .vc-qt-overlay-title { gap: 4px; font-size: 11px; }
+.vc-qt-overlay-mode-mini .vc-qt-compact-actions { gap: 3px; flex: 0 0 auto; }
+.vc-qt-overlay-mode-mini .vc-qt-overlay-icon { width: 23px; height: 23px; font-size: 11px; flex: 0 0 23px; }
+.vc-qt-mini-dot { background: #23a55a; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; }
+.vc-qt-mini-dot.vc-qt-mini-paused { background: #f0b232; }
+.vc-qt-overlay-mode-normal { padding: 9px; max-height: min(440px, 55vh); }
+.vc-qt-overlay-mode-normal .vc-qt-overlay-row { padding: 6px 8px; }
+.vc-qt-overlay-mode-mini button:disabled { opacity: .45; cursor: not-allowed; }
+.vc-qt-overlay-mode-mini button[aria-pressed="true"] { border-color:#818cf8; }
+
+.vc-qt-quick > button { width: auto; min-width: 22px; padding-inline: 5px; }
+
+/* Cola de vídeos oficiales: controles compactos, sin ocultar el reproductor. */
+#vc-qt-videoqueue {
+    position: fixed;
+    right: 16px;
+    bottom: 76px;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(94vw, 430px);
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--background-modifier-accent, #484850);
+    background: var(--background-floating, #25252c);
+    color: var(--text-normal, #eee);
+    box-shadow: 0 4px 16px #0005;
+    font-size: 12px;
+}
+#vc-qt-videoqueue > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#vc-qt-videoqueue > button {
+    flex-shrink: 0;
+    color: inherit;
+    background: var(--background-modifier-hover, #ffffff17);
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+#vc-qt-videoqueue > button:disabled { opacity: .5; cursor: default; }
+
+#vc-qt-videoqueue { flex-wrap: wrap; }
+#vc-qt-videoqueue > .vc-qt-queue-status {
+    width: 100%; color: var(--text-muted, #aaa); white-space: normal;
+    font-variant-numeric: tabular-nums;
+}
+#vc-qt-videoqueue > span:first-child { flex: 1 1 120px; white-space: normal; }
+
+/* El diálogo principal es modal: el flotante no debe quedar sobre él. */
+body:has(.vc-qt-root) #vc-qt-questpage {
+    display: none !important;
+}
+
+.vc-qt-updates {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--background-secondary, #24242a);
+}
+.vc-qt-updates > button { align-self: flex-start; }
