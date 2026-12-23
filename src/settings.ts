@@ -54,6 +54,11 @@ export const settings = definePluginSettings({
         description: "Notify when a new quest appears / Avisar cuando aparece una Quest nueva",
         default: true
     },
+    autoOpenOnNew: {
+        type: OptionType.BOOLEAN,
+        description: "Open the Quest panel automatically when a new quest appears / Abrir automáticamente el panel oficial cuando aparece una Quest nueva",
+        default: false
+    },
     notifyExpiring: {
         type: OptionType.BOOLEAN,
         description: "Notify about quests about to expire / Avisar de Quests a punto de caducar",

@@ -15,6 +15,7 @@ import { RadarIcon } from "./RadarIcon";
 import { recordHistory } from "./history";
 import { setLang, t } from "./i18n";
 import { buscarEstable } from "./actualizaciones";
+import { evaluarAvisosNuevas, resumenNuevas } from "./avisos";
 import { detenerCola } from "./cola";
 import { cancelarAccesoMision } from "./nav";
 import { isMobileOnlyQuest } from "./platform";
@@ -115,18 +116,30 @@ async function checkForChanges() {
             return true;
         };
 
+        const seenPrevios = [...state.seen];
+        const avisosNuevas = evaluarAvisosNuevas(quests, seenPrevios, {
+            firstRun,
+            notifyNew: s.notifyNew,
+            autoOpenOnNew: s.autoOpenOnNew === true,
+            avisosSilenciados: s.avisosSilenciados === true,
+        });
+        if (avisosNuevas.nuevas.length === 1) {
+            const q = avisosNuevas.nuevas[0];
+            notify(t("notifNewTitle"), `${q.name} — ${t("reward")}: ${q.reward}`);
+        } else if (avisosNuevas.nuevas.length > 1) {
+            notify(
+                t("notifNewGroupTitle", { n: avisosNuevas.nuevas.length }),
+                resumenNuevas(avisosNuevas.nuevas),
+            );
+        }
+
         for (const q of quests) {
-            const isNew = !seen.has(q.id);
             seen.add(q.id);
 
             if (firstRun) {
                 // Remember what was already true so we don't spam on first run
                 if (q.status === "completed") mark(q.id, "claim");
                 continue;
-            }
-
-            if (isNew && s.notifyNew && (q.status === "available" || q.status === "inProgress")) {
-                notify(t("notifNewTitle"), `${q.name} — ${t("reward")}: ${q.reward}`);
             }
 
             // Quests que solo valida la app móvil: recordatorio para hacerlas en el teléfono.
@@ -159,6 +172,9 @@ async function checkForChanges() {
         if (serialized !== lastSavedState) {
             await DataStore.set(STATE_KEY, nextState);
             lastSavedState = serialized;
+        }
+        if (avisosNuevas.abrirPanel && activo && !seguimiento.pausado()) {
+            openQuestPanel();
         }
     } catch (e) {
         logger.error("Quest check failed / Falló la comprobación de Quests", e);

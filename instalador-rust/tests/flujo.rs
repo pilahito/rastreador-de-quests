@@ -92,6 +92,7 @@ fn preparar_es_idempotente_y_copia_rastreador_oficial() {
     for (nombre, original) in [
         ("acciones.ts", &include_bytes!("../../src/acciones.ts")[..]),
         ("actualizaciones.ts", &include_bytes!("../../src/actualizaciones.ts")[..]),
+        ("avisos.ts", &include_bytes!("../../src/avisos.ts")[..]),
         ("cola.ts", &include_bytes!("../../src/cola.ts")[..]),
         ("consola.ts", &include_bytes!("../../src/consola.ts")[..]),
         ("RadarIcon.tsx", &include_bytes!("../../src/RadarIcon.tsx")[..]),

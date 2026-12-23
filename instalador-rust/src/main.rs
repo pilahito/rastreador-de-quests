@@ -19,6 +19,8 @@ const FILES: &[(&str, &[u8])] = sources![
     "acciones.ts",
     "actualizaciones.test.mjs",
     "actualizaciones.ts",
+    "avisos.test.mjs",
+    "avisos.ts",
     "cola.test.mjs",
     "cola.ts",
     "consola.test.mjs",
