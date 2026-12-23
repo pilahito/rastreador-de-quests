@@ -4,18 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/*
- * QuestTracker — rastreador de Quests con modo automático OPCIONAL.
- *
- * El rastreador solo lee las Quests que el cliente ya tiene en memoria y te avisa.
- * El modo automático viene APAGADO por defecto, exige aceptar un aviso de riesgo y se
- * puede detener en cualquier momento; al detenerlo se limpia todo lo que haya simulado.
- *
- * The tracker only reads the quests the client already holds and notifies you.
- * Automation is OFF by default, requires accepting a risk notice and can be stopped at
- * any time; stopping cleans up everything it spoofed.
- */
-
 import "./style.css";
 
 import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
@@ -23,18 +11,18 @@ import { ApplicationCommandInputType } from "@api/Commands";
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import definePlugin from "@utils/types";
-import { showToast } from "@webpack/common";
-
-import { getAutoSnapshot, hasAutoConsent, initAuto, isAutoRunning, setAutoEnabled, setQuestSelected, shutdownAuto } from "./auto/engine";
-import { hideQuestVideo, showQuestVideo, warmQuestVideoWindow } from "./auto/pipVideo";
-import { openAutoConsent } from "./AutoConsent";
+import { RadarIcon } from "./RadarIcon";
 import { recordHistory } from "./history";
 import { setLang, t } from "./i18n";
+import { buscarEstable } from "./actualizaciones";
+import { detenerCola } from "./cola";
+import { cancelarAccesoMision } from "./nav";
 import { isMobileOnlyQuest } from "./platform";
 import { startQuestPageOverlay, stopQuestPageOverlay } from "./QuestOverlay";
 import { openQuestPanel, readCurrentQuests } from "./QuestPanel";
 import { isExpiringSoon, QuestInfo } from "./quests";
 import { settings } from "./settings";
+import { seguimiento } from "./seguimiento";
 import { getQuestStore, logger, QUEST_EVENTS, subscribeStore } from "./store";
 
 const LEGACY_SEEN_KEY = "QuestTracker_seenQuestIds";
@@ -47,22 +35,11 @@ interface TrackerState {
     notified: Record<string, NotifyKind[]>;
 }
 
-function QuestIcon({ height = 20, width = 20, className }: { height?: number | string; width?: number | string; className?: string; }) {
-    return (
-        <svg viewBox="0 0 24 24" height={height} width={width} className={className} aria-hidden="true">
-            <path
-                fill="currentColor"
-                d="M7 3h10v2h3a1 1 0 0 1 1 1v2a5 5 0 0 1-4.1 4.92A5 5 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1a5 5 0 0 1-3.9-2.98A5 5 0 0 1 3 8V6a1 1 0 0 1 1-1h3V3Zm0 4H5v1a3 3 0 0 0 2 2.83V7Zm10 0v3.83A3 3 0 0 0 19 8V7h-2Z"
-            />
-        </svg>
-    );
-}
-
 const QuestChatButton: ChatBarButtonFactory = ({ isMainChat }) => {
     if (!isMainChat || !settings.store.showChatButton) return null;
     return (
         <ChatBarButton tooltip={t("openPanel")} onClick={() => openQuestPanel()}>
-            <QuestIcon />
+            <RadarIcon />
         </ChatBarButton>
     );
 };
@@ -77,30 +54,14 @@ async function loadState(): Promise<TrackerState> {
 }
 
 function notify(title: string, body: string) {
+    if (settings.store.avisosSilenciados) return;
     void showNotification({
-        title: `QuestTracker · ${title}`,
+        title,
         body,
         onClick: () => openQuestPanel()
     });
 }
 
-/** Activa o desactiva el modo automático; si falta el aviso de riesgo, lo abre. */
-function toggleAutomation() {
-    setLang(settings.store.lang);
-    const next = !(settings.store.autoEnabled || isAutoRunning());
-    // Solo preparar el vídeo cuando se quiere iniciar, nunca al detener.
-    if (next && settings.store.autoVideoPip) void warmQuestVideoWindow();
-    if (next && !hasAutoConsent()) {
-        showToast({ text: t("autoConsentNeeded"), variant: "danger" } as any);
-        openAutoConsent(() => {
-            // El motor arranca solo con el cambio del ajuste.
-            settings.store.autoEnabled = true;
-        });
-        return;
-    }
-    setAutoEnabled(next);
-    showToast({ text: t(next ? "autoStarted" : "autoStopped"), variant: next ? "success" : "secondary" } as any);
-}
 
 function logQuests(quests: QuestInfo[]) {
     logger.info(`Found / Encontradas: ${quests.length} quest(s)`);
@@ -109,12 +70,25 @@ function logQuests(quests: QuestInfo[]) {
     }
 }
 
-let active = false;
+let updateTimer: ReturnType<typeof setInterval> | undefined;
+let ultimoAvisoActualizacion: string | undefined;
+async function comprobarActualizaciones() {
+    if (!activo || !settings.store.avisarActualizaciones) return;
+    const r = await buscarEstable();
+    if (!activo || !settings.store.avisarActualizaciones || settings.store.avisosSilenciados) return;
+    if (r.tipo === "disponible" && r.tag !== ultimoAvisoActualizacion) {
+        ultimoAvisoActualizacion = r.tag;
+        notify(t("updateAvailable", { version: r.tag }), t("updateNotifyHint"));
+    }
+}
 let checking = false;
 let pending = false;
+let activo = false;
+let bajaSeguimiento: (() => void) | undefined;
 
 async function checkForChanges() {
-    if (!active) return;
+    const ticket = seguimiento.comenzar();
+    if (!activo || ticket === undefined) return;
     if (checking) {
         pending = true;
         return;
@@ -124,12 +98,12 @@ async function checkForChanges() {
         setLang(settings.store.lang);
         const { quests } = readCurrentQuests();
         if (!quests.length) return;
-        if (settings.store.logToConsole) logQuests(quests);
-
-        await recordHistory(quests);
+        if (settings.store.logToConsole && settings.store.proteccionPrivacidad === false) logQuests(quests);
 
         const state = await loadState();
-        if (!active) return;
+        if (!activo || !seguimiento.vigente(ticket)) return;
+        if (settings.store.guardarHistorial !== false) await recordHistory(quests);
+        if (!activo || !seguimiento.vigente(ticket)) return;
         const s = settings.store;
         const firstRun = state.seen.length === 0;
         const seen = new Set(state.seen);
@@ -199,7 +173,7 @@ async function checkForChanges() {
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleCheck() {
-    if (!active) return;
+    if (!activo || seguimiento.pausado()) return;
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => void checkForChanges(), 1500);
 }
@@ -210,7 +184,6 @@ let intervalTimer: ReturnType<typeof setInterval> | undefined;
 let lastSavedState = "";
 
 function attachToStore(attempt = 0) {
-    if (!active) return;
     if (getQuestStore(attempt > 0)) {
         unsubscribeStore = subscribeStore(scheduleCheck);
         scheduleCheck();
@@ -228,12 +201,8 @@ function attachToStore(attempt = 0) {
 
 export default definePlugin({
     name: "RastreadorDeQuests",
-    description:
-        "Quest tracker with an OPTIONAL automation mode (off by default): panel, notifications, history. " +
-        "Automation requires accepting a risk notice. / " +
-        "Rastreador de Quests con modo automático OPCIONAL (apagado por defecto): panel, avisos e historial. " +
-        "El modo automático exige aceptar un aviso de riesgo.",
-    searchTerms: ["rastreador", "quests", "misiones", "recompensas", "auto", "automático", "discord"],
+    description: "Panel de misiones, progreso real, avisos e historial local.",
+    searchTerms: ["rastreador", "quests", "misiones", "recompensas", "discord"],
     authors: [{ name: "pilahito", id: 0n }],
     tags: ["Utility", "Notifications", "Commands"],
     dependencies: ["CommandsAPI", "ChatInputButtonAPI", "UserSettingsAPI"],
@@ -241,16 +210,15 @@ export default definePlugin({
     settings,
 
     chatBarButton: {
-        icon: QuestIcon,
+        icon: RadarIcon,
         render: QuestChatButton
     },
 
     toolboxActions: {
-        "Rastreador de Quests: Quests": () => {
+        "Rastreador de recompensas": () => {
             setLang(settings.store.lang);
             openQuestPanel();
-        },
-        "Rastreador de Quests: Automático on/off": () => toggleAutomation()
+        }
     },
 
     commands: [
@@ -261,14 +229,6 @@ export default definePlugin({
             execute() {
                 setLang(settings.store.lang);
                 openQuestPanel();
-            }
-        },
-        {
-            name: "questauto",
-            description: "Turn QuestTracker automation on/off / Activa o desactiva el modo automático",
-            inputType: ApplicationCommandInputType.BUILT_IN,
-            execute() {
-                toggleAutomation();
             }
         }
     ],
@@ -281,44 +241,42 @@ export default definePlugin({
     openPanel: openQuestPanel,
 
     start() {
-        active = true;
-        lastSavedState = "";
+        activo = true;
+        seguimiento.cambiar(settings.store.seguimientoPausado === true);
+        bajaSeguimiento = seguimiento.suscribir(pausado => {
+            if (pausado) detenerCola();
+            if (pausado) {
+                cancelarAccesoMision();
+                clearTimeout(debounceTimer);
+                pending = false;
+            } else {
+                scheduleCheck();
+            }
+        });
         setLang(settings.store.lang);
-        initAuto(notify);
         startQuestPageOverlay();
+        void comprobarActualizaciones();
+        updateTimer = setInterval(() => void comprobarActualizaciones(), 60 * 60_000);
         retryTimer = setTimeout(() => attachToStore(0), 3000);
         // Periodic re-check for time-based warnings / comprobación periódica de caducidad
         intervalTimer = setInterval(scheduleCheck, 5 * 60_000);
 
-        // Ayuda de depuración para devtools / devtools helper (solo lectura + prueba de vídeo).
-        (globalThis as any).QuestTrackerDebug = {
-            quests: () => readCurrentQuests().quests,
-            auto: () => getAutoSnapshot(),
-            openPanel: openQuestPanel,
-            showVideo: (url: string) => showQuestVideo(url, "test"),
-            hideVideo: () => hideQuestVideo(),
-            selectQuest: (id: string, on = true) => setQuestSelected(id, on),
-            setScope: (value: string) => {
-                settings.store.autoScope = value;
-                return settings.store.autoScope;
-            },
-            startAuto: () => setAutoEnabled(true),
-            stopAuto: () => setAutoEnabled(false)
-        };
     },
 
     stop() {
-        active = false;
+        detenerCola();
+        cancelarAccesoMision();
+        activo = false;
+        clearInterval(updateTimer);
+        updateTimer = undefined;
         pending = false;
+        bajaSeguimiento?.();
+        bajaSeguimiento = undefined;
         clearTimeout(retryTimer);
         clearTimeout(debounceTimer);
         clearInterval(intervalTimer);
         unsubscribeStore?.();
         unsubscribeStore = undefined;
         stopQuestPageOverlay();
-        shutdownAuto();
-        try {
-            delete (globalThis as any).QuestTrackerDebug;
-        } catch { /* nada */ }
     }
 });
