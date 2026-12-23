@@ -86,9 +86,21 @@ fn no_modifica_plugin_enlazado() {
 }
 
 #[test]
-fn preparar_es_idempotente_y_copia_subdirectorios() {
+fn preparar_es_idempotente_y_copia_rastreador_oficial() {
     let v = Fixture::new();
     assert!(cli("preparar", &v.0).status.success());
-    assert!(v.target().join("auto/engine.ts").is_file());
+    for (nombre, original) in [
+        ("acciones.ts", &include_bytes!("../../src/acciones.ts")[..]),
+        ("actualizaciones.ts", &include_bytes!("../../src/actualizaciones.ts")[..]),
+        ("cola.ts", &include_bytes!("../../src/cola.ts")[..]),
+        ("consola.ts", &include_bytes!("../../src/consola.ts")[..]),
+        ("RadarIcon.tsx", &include_bytes!("../../src/RadarIcon.tsx")[..]),
+        ("seguimiento.ts", &include_bytes!("../../src/seguimiento.ts")[..]),
+        ("LICENSE", &include_bytes!("../../src/LICENSE")[..]),
+    ] {
+        assert_eq!(fs::read(v.target().join(nombre)).unwrap(), original);
+    }
+    assert!(!v.target().join("auto").exists());
+    assert!(!v.target().join("AutoConsent.tsx").exists());
     assert!(stdout(&cli("preparar", &v.0)).contains("ya están al día"));
 }
