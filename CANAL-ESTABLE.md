@@ -1,5 +1,5 @@
 # Canal estable
-Esta rama sustituye el rastreador por uno que lee el progreso oficial y reproduce mediante los controles de Discord. La cola y los avisos de actualización están desactivados de inicio. No simula juegos, actividad, progreso ni canjes.
+Esta rama actualiza GhostQuest para leer el progreso oficial y reproducir mediante los controles de Discord. La cola y los avisos de actualización están desactivados de inicio. No simula juegos, actividad, progreso ni canjes.
 
 ## Actualizaciones
 En el panel, **Buscar actualización** consulta únicamente el endpoint público de GitHub Releases. La opción de avisos comprueba periódicamente el canal estable sin enviar credenciales. Se excluyen borradores y preversiones y se compara SemVer. Una publicación nueva abre su página de GitHub mediante una acción del usuario; nunca se ejecuta código descargado automáticamente.

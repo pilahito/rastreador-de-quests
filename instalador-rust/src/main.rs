@@ -43,7 +43,7 @@ const FILES: &[(&str, &[u8])] = sources![
 const SLOT: &str = "questTracker";
 const LOCK: &str = ".quest-tracker-install.lock";
 const HELP: &str =
-    "Uso: rastreador-instalar estado|instalar|actualizar|preparar --vencord <ruta-al-código-de-Vencord> [--compilar]";
+    "GhostQuest — Uso: rastreador-instalar estado|instalar|actualizar|preparar --vencord <ruta-al-código-de-Vencord> [--compilar]";
 
 fn error(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())

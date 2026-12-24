@@ -1,5 +1,5 @@
 @echo off
-REM Rastreador de Quests - actualizador de un clic / one-click updater
+REM GhostQuest - actualizador de un clic / one-click updater
 REM Doble clic para actualizar a la ultima version. Descarga, compila, inyecta y reinicia Discord.
 REM Double-click to update to the latest version. It downloads, builds, injects and restarts Discord.
 REM Requiere install.ps1 en esta misma carpeta / requires install.ps1 next to this file.

@@ -220,8 +220,8 @@ function attachToStore(attempt = 0) {
 
 export default definePlugin({
     name: "RastreadorDeQuests",
-    description: "Panel de misiones, progreso real, avisos e historial local.",
-    searchTerms: ["rastreador", "quests", "misiones", "recompensas", "discord"],
+    description: "GhostQuest — panel de misiones, cola secuencial con ritmo humano, avisos e historial local.",
+    searchTerms: ["ghostquest", "rastreador", "quests", "misiones", "recompensas", "discord"],
     authors: [{ name: "pilahito", id: 0n }],
     tags: ["Utility", "Notifications", "Commands"],
     dependencies: ["CommandsAPI", "ChatInputButtonAPI", "UserSettingsAPI"],
@@ -234,7 +234,7 @@ export default definePlugin({
     },
 
     toolboxActions: {
-        "Rastreador de recompensas": () => {
+        "GhostQuest": () => {
             setLang(settings.store.lang);
             openQuestPanel();
         }
@@ -243,7 +243,7 @@ export default definePlugin({
     commands: [
         {
             name: "quests",
-            description: "Open the QuestTracker panel / Abre el panel de QuestTracker",
+            description: "Open the GhostQuest panel / Abre el panel de GhostQuest",
             inputType: ApplicationCommandInputType.BUILT_IN,
             execute() {
                 setLang(settings.store.lang);

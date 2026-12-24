@@ -1,11 +1,14 @@
-# Rastreador de quests — preversión 2.5.0
-Plugin comunitario para Vencord y Vesktop. Muestra misiones, progreso real, historial local, avisos y controles de reproducción oficiales. Las recompensas las reclama el usuario.
+# GhostQuest — preversión 2.5.0
 
-- Cola de vídeos de PC previamente aceptados; solo avanza si Discord confirma el progreso.
-- Panel flotante compacto, segundo monitor y selección individual de anuncios.
-- Las misiones exclusivas de móvil/consola requieren el dispositivo correspondiente.
-- **Buscar actualización** consulta GitHub Releases y permite abrir la versión estable. Avisos periódicos opcionales, desactivados por defecto.
-- No se ejecutan actualizaciones descargadas automáticamente ni se falsifica actividad.
+Plugin comunitario para **Vencord** y **Vesktop** (antes *Rastreador de Quests*). Muestra tus misiones de Discord, progreso real, historial local, avisos y una cola secuencial sobre los controles oficiales. Las recompensas las reclama siempre el usuario.
+
+- **Flujo en un clic con ritmo humano (`src/ritmoHumano.ts`)**: tres perfiles (`sigiloso`, `humano` por defecto y `rapido`), pausas acampanadas entre fases, descansos breves cada 2–3 misiones, manejo de `429` / `Retry-After` y cancelación limpia con `AbortController`.
+- **Auto-inscripción oficial opcional**: prioriza misiones ya inscritas con progreso parcial y acepta nuevas elegibles usando el botón oficial de Discord.
+- **Píldora flotante compacta**: muestra estado, progreso o cuenta atrás y parada rápida; se expande al hacer clic y respeta los temas de Discord.
+- **Compatibilidad garantizada**: mantiene el identificador interno (`RastreadorDeQuests`), la carpeta `questTracker`, los ajustes guardados y el historial local.
+- **Instalador Rust multiplataforma** en `instalador-rust/` y **Buscar actualización** contra GitHub Releases (canal estable, avisos opcionales desactivados por defecto).
+
+No se ejecutan actualizaciones descargadas automáticamente ni se falsifica actividad.
 
 ## Compilación
-Clona una revisión compatible de Vencord, copia `src/` a `src/userplugins/questTracker/`, instala sus dependencias con pnpm y ejecuta las pruebas y la compilación. El instalador Rust está en `instalador-rust/`. Revisa [CANAL-ESTABLE.md](CANAL-ESTABLE.md) antes de publicar una versión.
+Clona una revisión compatible de Vencord, copia `src/` a `src/userplugins/questTracker/`, instala sus dependencias con pnpm y ejecuta las pruebas y la compilación. Revisa [CANAL-ESTABLE.md](CANAL-ESTABLE.md) antes de publicar una versión.

@@ -1,7 +1,7 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    Instala el Rastreador de Quests en Vencord (Windows). Un clic.
+    Instala GhostQuest en Vencord (Windows). Un clic.
 
 .DESCRIPTION
     1. Comprueba/instala Git y Node.js si faltan (winget).
@@ -114,7 +114,7 @@ function Ensure-Tool($name, $wingetId, $url) {
 }
 
 Write-Host ""
-Write-Host "  Rastreador de Quests (QuestTracker) - instalador / installer" -ForegroundColor Magenta
+Write-Host "  GhostQuest - instalador / installer" -ForegroundColor Magenta
 Write-Host "  Plugin de SOLO LECTURA para Vencord / READ-ONLY Vencord plugin" -ForegroundColor DarkGray
 Write-Host ""
 
@@ -230,7 +230,7 @@ if ($DryRun) {
 }
 
 # --- 3. Copiar plugin / Copy plugin ------------------------------------------
-Step "Copiando Rastreador de Quests / Copying quest tracker"
+Step "Copiando GhostQuest / Copying GhostQuest"
 
 $dest = (Join-Path (Join-Path $found "src\userplugins") $PluginDirName)
 if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
@@ -308,7 +308,7 @@ if ($RestartDiscord) {
 }
 
 Write-Host ""
-Write-Host "  Hecho. Activa RastreadorDeQuests en Ajustes > Vencord > Plugins." -ForegroundColor Green
-Write-Host "  Done. Enable RastreadorDeQuests in Settings > Vencord > Plugins." -ForegroundColor Green
+Write-Host "  Hecho. Activa GhostQuest (RastreadorDeQuests) en Ajustes > Vencord > Plugins." -ForegroundColor Green
+Write-Host "  Done. Enable GhostQuest (RastreadorDeQuests) in Settings > Vencord > Plugins." -ForegroundColor Green
 Write-Host "  Abre el panel con el botón del trofeo del chat o con /quests." -ForegroundColor Green
 Write-Host ""

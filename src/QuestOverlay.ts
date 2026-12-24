@@ -5,7 +5,7 @@
  */
 
 /*
- * QuestTracker — píldora flotante compacta no intrusiva.
+ * GhostQuest — píldora flotante compacta no intrusiva.
  * Por defecto muestra una píldora discreta (estado + progreso + parada rápida)
  * que se expande al hacer clic. Se arrastra y recuerda su posición.
  */
