@@ -32,6 +32,8 @@ const FILES: &[(&str, &[u8])] = sources![
     "platform.ts",
     "quests.test.mjs",
     "quests.ts",
+    "ritmoHumano.test.mjs",
+    "ritmoHumano.ts",
     "seguimiento.test.mjs",
     "seguimiento.ts",
     "settings.ts",

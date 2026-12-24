@@ -1,6 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { esAccionVideo, puedeAbrirVideo, destinoHttps, imagenPrivada, siguienteVideo, siguienteJuego, permitePip, colaVideos, esVideoDecorativo, mismaFuenteVideo, videoConfirmado, tituloMision, idAssetMision } from "./acciones.ts";
+import {
+    esAccionAceptar,
+    esAccionVideo,
+    puedeAbrirVideo,
+    destinoHttps,
+    imagenPrivada,
+    siguienteVideo,
+    siguienteJuego,
+    permitePip,
+    colaVideos,
+    colaElegibles,
+    priorizarCola,
+    esVideoDecorativo,
+    mismaFuenteVideo,
+    videoConfirmado,
+    tituloMision,
+    idAssetMision
+} from "./acciones.ts";
 
 test("solo controles de vídeo oficiales inequívocos", () => {
     for (const label of ["Ver vídeo", "Iniciar misión de vídeo", "Watch Video", "Resume video"]) assert.ok(esAccionVideo(label));
@@ -97,4 +114,27 @@ test("identifica assets oficiales por ID exacto, no por una URL ajena", () => {
     assert.equal(idAssetMision("https://cdn.discordapp.com/quests/1234/hero.png"),"1234");
     assert.equal(idAssetMision("https://evil.example/quests/1234/hero.png"),undefined);
     assert.equal(idAssetMision("https://cdn.discordapp.com/quests/12345/hero.png"),"12345");
+});
+
+test("detecta botones oficiales de aceptar misión sin confundir otros controles", () => {
+    for (const label of ["Aceptar misión", "Aceptar", "Accept Quest", "Enroll", "Aceitar missão", "Inscribirse"]) {
+        assert.ok(esAccionAceptar(label), label);
+    }
+    for (const label of ["Reclamar recompensa", "Ver vídeo", "Ver en el móvil", "Enlace promocional externo"]) {
+        assert.ok(!esAccionAceptar(label), label);
+    }
+});
+
+test("priorizarCola y colaElegibles ordenan progreso parcial, inscritas y nuevas respetando omitidas", () => {
+    const base = { tasks: [{ category: "video", key: "WATCH_VIDEO", target: 60, value: 0 }], expiresAt: 500 };
+    const nueva = { ...base, id: "nueva", status: "available", progress: 0 };
+    const inscrita0 = { ...base, id: "inscrita0", status: "inProgress", progress: 0 };
+    const parcial = { ...base, id: "parcial", status: "inProgress", progress: 0.4 };
+    const movil = { id: "movil", status: "available", progress: 0, tasks: [{ category: "video", key: "WATCH_VIDEO_ON_MOBILE" }], expiresAt: 300 };
+    const hecha = { ...base, id: "hecha", status: "completed", progress: 1 };
+
+    assert.deepEqual(priorizarCola([nueva, inscrita0, parcial]).map(q => q.id), ["parcial", "inscrita0", "nueva"]);
+    assert.deepEqual(colaElegibles([nueva, inscrita0, parcial, movil, hecha], { incluirDisponibles: false }, 100).map(q => q.id), ["parcial", "inscrita0"]);
+    assert.deepEqual(colaElegibles([nueva, inscrita0, parcial, movil, hecha], { incluirDisponibles: true }, 100).map(q => q.id), ["parcial", "inscrita0", "nueva"]);
+    assert.deepEqual(colaElegibles([nueva, inscrita0, parcial], { incluirDisponibles: true, omitidas: new Set(["parcial"]) }, 100).map(q => q.id), ["inscrita0", "nueva"]);
 });

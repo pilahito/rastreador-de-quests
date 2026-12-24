@@ -1,11 +1,218 @@
-/* QuestTracker — panel styles (Discord theme variables with fallbacks) */
+/* QuestTracker — modern theme-aware styles using Discord native CSS variables */
 
 .vc-qt-root {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    color: var(--text-default, var(--text-normal, #dbdee1));
+    color: var(--text-normal, var(--text-default, #dbdee1));
 }
+
+.vc-qt-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-qt-text-error {
+    color: var(--text-danger, var(--status-danger, #f23f43));
+}
+
+/* ------------------------------------------------------------------ */
+/* Cabecera unificada de control                                       */
+/* ------------------------------------------------------------------ */
+
+.vc-qt-control-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
+    border-left: 4px solid var(--qt-accent, var(--brand-500, #5865f2));
+    border-radius: 12px;
+    background: var(--background-secondary, #2b2d31);
+}
+
+.vc-qt-control-ejecutando {
+    --qt-accent: var(--status-positive, #23a55a);
+}
+
+.vc-qt-control-pausa_humana {
+    --qt-accent: var(--status-warning, #f0b232);
+}
+
+.vc-qt-control-completado {
+    --qt-accent: var(--status-positive, #23a55a);
+}
+
+.vc-qt-control-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.vc-qt-control-status {
+    display: flex;
+    flex: 1 1 220px;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.vc-qt-control-copy {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vc-qt-control-phase {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--header-primary, var(--text-normal));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-qt-control-counter {
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--background-tertiary, #1e1f22);
+    color: var(--text-muted, #949ba4);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.vc-qt-control-sub {
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-qt-control-cta {
+    flex-shrink: 0;
+}
+
+.vc-qt-pause-bar {
+    height: 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--background-tertiary, #1e1f22);
+}
+
+.vc-qt-pause-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--qt-accent, var(--brand-500, #5865f2));
+    transition: width 0.2s linear;
+}
+
+.vc-qt-control-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-qt-control-secondary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* Selector en cápsula (segmented control) */
+.vc-qt-segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
+    border-radius: 999px;
+    background: var(--background-tertiary, #1e1f22);
+    gap: 2px;
+}
+
+.vc-qt-seg-btn {
+    padding: 4px 12px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted, #949ba4);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vc-qt-seg-btn:hover:not(:disabled) {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.vc-qt-seg-active {
+    background: var(--brand-500, #5865f2);
+    color: #fff;
+}
+
+.vc-qt-seg-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+/* ------------------------------------------------------------------ */
+/* Icono Radar con estados visuales                                    */
+/* ------------------------------------------------------------------ */
+
+@keyframes vc-qt-pulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.55;
+        transform: scale(0.94);
+    }
+}
+
+.vc-qt-radar-ejecutando .vc-qt-radar-dot {
+    transform-origin: 20px 4px;
+    animation: vc-qt-pulse 1.6s ease-in-out infinite;
+}
+
+.vc-qt-radar-pausa_humana {
+    opacity: 0.92;
+}
+
+.vc-qt-brand,
+.vc-qt-overlay-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    vertical-align: middle;
+}
+
+.vc-qt-brand svg,
+.vc-qt-overlay-title svg {
+    flex: 0 0 auto;
+}
+
+.vc-qt-brand-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pestañas, filtros y tarjetas                                        */
+/* ------------------------------------------------------------------ */
 
 .vc-qt-tab {
     display: flex;
@@ -23,25 +230,25 @@
 
 .vc-qt-label {
     min-width: 64px;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
     color: var(--text-muted, #949ba4);
 }
 
 .vc-qt-chip {
     padding: 4px 12px;
-    border: 1px solid var(--border-subtle, rgb(255 255 255 / 8%));
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
     border-radius: 999px;
     background: var(--background-secondary, #2b2d31);
-    color: var(--text-default, var(--text-normal, #dbdee1));
+    color: var(--text-normal, var(--text-default, #dbdee1));
     font-size: 13px;
     cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .vc-qt-chip:hover {
-    background: var(--background-modifier-hover, rgb(255 255 255 / 6%));
+    background: var(--background-modifier-hover);
 }
 
 .vc-qt-chip-active {
@@ -58,7 +265,7 @@
     padding: 10px 14px;
     border-radius: 12px;
     background: var(--background-secondary, #2b2d31);
-    font-size: 14px;
+    font-size: 13px;
 }
 
 .vc-qt-summary > button {
@@ -75,20 +282,34 @@
     display: flex;
     gap: 12px;
     padding: 12px;
-    border: 1px solid var(--border-subtle, rgb(255 255 255 / 8%));
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
     border-left: 4px solid var(--qt-accent, var(--brand-500, #5865f2));
     border-radius: 12px;
     background: var(--background-secondary, #2b2d31);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 150px;
 }
 
-.vc-qt-status-available { --qt-accent: #949ba4; }
-.vc-qt-status-inProgress { --qt-accent: #5865f2; }
-.vc-qt-status-completed { --qt-accent: #23a55a; }
-.vc-qt-status-claimed { --qt-accent: #f0b232; }
+.vc-qt-card-active {
+    --qt-accent: var(--status-positive, #23a55a);
+    box-shadow: 0 0 0 1px var(--status-positive, #23a55a);
+}
 
+.vc-qt-card-queued {
+    --qt-accent: var(--brand-500, #5865f2);
+}
+
+.vc-qt-card-skipped {
+    --qt-accent: var(--text-muted, #949ba4);
+    opacity: 0.72;
+}
+
+.vc-qt-status-available { --qt-accent: var(--text-muted, #949ba4); }
+.vc-qt-status-inProgress { --qt-accent: var(--brand-500, #5865f2); }
+.vc-qt-status-completed { --qt-accent: var(--status-positive, #23a55a); }
+.vc-qt-status-claimed { --qt-accent: var(--status-warning, #f0b232); }
 .vc-qt-status-expired {
-    --qt-accent: #f23f43;
-
+    --qt-accent: var(--status-danger, #f23f43);
     opacity: 0.6;
 }
 
@@ -97,12 +318,12 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
     overflow: hidden;
     border-radius: 10px;
     background: var(--background-tertiary, #1e1f22);
-    font-size: 28px;
+    font-size: 26px;
 }
 
 .vc-qt-thumb img {
@@ -130,8 +351,9 @@
 
 .vc-qt-title {
     overflow: hidden;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
+    color: var(--header-primary, var(--text-normal));
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -144,21 +366,24 @@
 .vc-qt-badge {
     padding: 2px 8px;
     border-radius: 999px;
-    background: var(--qt-accent, #5865f2);
+    background: var(--qt-accent, var(--brand-500, #5865f2));
     color: #fff;
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
 }
 
-.vc-qt-badge-available { --qt-accent: #4e5058; }
-.vc-qt-badge-inProgress { --qt-accent: #5865f2; }
-.vc-qt-badge-completed { --qt-accent: #23a55a; }
+.vc-qt-badge-available,
+.vc-qt-badge-skipped { --qt-accent: #4e5058; }
+.vc-qt-badge-inProgress,
+.vc-qt-badge-queued { --qt-accent: var(--brand-500, #5865f2); }
+.vc-qt-badge-active,
+.vc-qt-badge-completed { --qt-accent: var(--status-positive, #23a55a); }
 .vc-qt-badge-claimed { --qt-accent: #b8860b; }
-.vc-qt-badge-expired { --qt-accent: #f23f43; }
+.vc-qt-badge-expired { --qt-accent: var(--status-danger, #f23f43); }
 
 .vc-qt-progress {
-    height: 8px;
+    height: 7px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--background-tertiary, #1e1f22);
@@ -167,8 +392,8 @@
 .vc-qt-progress-fill {
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, var(--qt-accent, #5865f2), #7b8cff);
-    transition: width 0.4s ease;
+    background: var(--qt-accent, var(--brand-500, #5865f2));
+    transition: width 0.35s ease;
 }
 
 .vc-qt-reward {
@@ -184,8 +409,8 @@
 }
 
 .vc-qt-hint-claim {
-    background: rgb(35 165 90 / 15%);
-    color: #23a55a;
+    background: color-mix(in srgb, var(--status-positive, #23a55a) 15%, transparent);
+    color: var(--status-positive, #23a55a);
     font-weight: 600;
 }
 
@@ -197,13 +422,33 @@
 }
 
 .vc-qt-soon {
-    color: #f0b232;
+    color: var(--status-warning, #f0b232);
     font-weight: 600;
 }
 
 .vc-qt-claim {
-    color: #23a55a;
+    color: var(--status-positive, #23a55a);
     font-weight: 600;
+}
+
+.vc-qt-accordion {
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
+    border-radius: 12px;
+    background: var(--background-secondary, #2b2d31);
+    padding: 8px 12px;
+}
+
+.vc-qt-accordion summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted, #949ba4);
+    user-select: none;
+}
+
+.vc-qt-accordion[open] summary {
+    margin-bottom: 10px;
+    color: var(--text-normal);
 }
 
 .vc-qt-empty {
@@ -220,191 +465,64 @@
     color: var(--text-muted, #949ba4);
 }
 
-/* ------------------------------------------------------------------ */
-/* Modo automático / automation                                        */
-/* ------------------------------------------------------------------ */
+.vc-qt-preferences {
+    gap: 8px 14px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
 
-.vc-qt-autobar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
-    border: 1px solid var(--border-subtle, rgb(255 255 255 / 8%));
-    border-left: 4px solid var(--background-modifier-accent, #4e5058);
-    border-radius: 12px;
+.vc-qt-preferences select {
     background: var(--background-secondary, #2b2d31);
+    color: var(--text-normal, #f1f3f5);
+    border: 1px solid var(--background-modifier-accent);
+    border-radius: 6px;
+    padding: 4px 8px;
 }
 
-.vc-qt-autobar-running {
-    border-left-color: #23a55a;
-    background: linear-gradient(90deg, rgb(35 165 90 / 12%), var(--background-secondary, #2b2d31) 35%);
-}
-
-.vc-qt-autobar-info {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 180px;
-}
-
-.vc-qt-autobar-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 700;
-}
-
-.vc-qt-autostate {
-    padding: 1px 8px;
-    border-radius: 999px;
+.vc-qt-console-guide {
     background: var(--background-tertiary, #1e1f22);
-    color: var(--text-muted, #949ba4);
-    font-size: 11px;
+    border: 1px solid var(--background-modifier-accent);
+    border-radius: 9px;
+    padding: 8px 10px;
+}
+
+.vc-qt-console-guide summary {
+    cursor: pointer;
+    color: var(--header-primary, var(--text-normal));
     font-weight: 600;
 }
 
-.vc-qt-autostate-on {
-    background: rgb(35 165 90 / 18%);
-    color: #23a55a;
+.vc-qt-console-guide ol {
+    padding-inline-start: 20px;
+    margin-block: 8px;
 }
 
-.vc-qt-autoentry {
-    border-left-color: var(--brand-500, #5865f2);
+.vc-qt-console-guide li {
+    margin-block: 4px;
 }
 
-.vc-qt-autochip {
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--background-tertiary, #1e1f22);
-    color: var(--text-muted, #949ba4);
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-.vc-qt-autochip-working,
-.vc-qt-autochip-accepting {
-    background: rgb(88 101 242 / 18%);
-    color: #8b95ff;
-}
-
-.vc-qt-autochip-done,
-.vc-qt-autochip-claimed {
-    background: rgb(35 165 90 / 18%);
-    color: #23a55a;
-}
-
-.vc-qt-autochip-claiming {
-    background: rgb(240 178 50 / 18%);
-    color: #f0b232;
-}
-
-.vc-qt-autochip-failed {
-    background: rgb(242 63 67 / 18%);
-    color: #f23f43;
-}
-
-.vc-qt-autochip-blocked,
-.vc-qt-autochip-stopped {
-    background: rgb(148 155 164 / 18%);
-    color: var(--text-muted, #949ba4);
-}
-
-.vc-qt-auto-note {
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: var(--background-tertiary, #1e1f22);
+.vc-qt-console-guide p {
+    color: var(--text-muted);
+    margin-block: 8px;
     font-size: 12px;
-    color: var(--text-muted, #949ba4);
 }
 
-.vc-qt-auto-note-error {
-    background: rgb(242 63 67 / 12%);
-    color: #f23f43;
-}
-
-.vc-qt-warnbox {
-    padding: 12px 14px;
-    border: 1px solid rgb(240 178 50 / 35%);
-    border-radius: 12px;
-    background: rgb(240 178 50 / 10%);
-    font-size: 13px;
-}
-
-.vc-qt-warnbox p {
-    margin: 6px 0 10px;
-    color: var(--text-default, var(--text-normal, #dbdee1));
-    line-height: 1.45;
-}
-
-.vc-qt-warnbox-title {
-    font-weight: 700;
-    color: #f0b232;
-}
-
-.vc-qt-auto-section {
+.vc-qt-updates {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-}
-
-.vc-qt-log {
-    display: flex;
-    flex-direction: column;
-    max-height: 260px;
-    overflow-y: auto;
-    padding: 8px;
+    gap: 6px;
+    padding: 10px 12px;
     border-radius: 10px;
-    background: var(--background-tertiary, #1e1f22);
-    font-family: var(--font-code, monospace);
+    background: var(--background-secondary, #2b2d31);
     font-size: 12px;
 }
 
-.vc-qt-logline {
-    display: flex;
-    gap: 8px;
-    padding: 2px 0;
-    color: var(--text-muted, #949ba4);
+.vc-qt-updates > button {
+    align-self: flex-start;
 }
-
-.vc-qt-logtime {
-    flex-shrink: 0;
-    opacity: 0.7;
-}
-
-.vc-qt-log-info { color: var(--text-default, var(--text-normal, #dbdee1)); }
-.vc-qt-log-success { color: #23a55a; }
-.vc-qt-log-warn { color: #f0b232; }
-.vc-qt-log-error { color: #f23f43; }
-
-.vc-qt-consent ul {
-    margin: 0;
-    padding-left: 10px;
-    list-style: none;
-}
-
-.vc-qt-consent li {
-    padding: 6px 0;
-    line-height: 1.45;
-    list-style: none;
-}
-
-.vc-qt-consent-intro {
-    font-weight: 600;
-}
-
-.vc-qt-consent-actions {
-    display: flex;
-    gap: 8px;
-}
-
 
 /* ------------------------------------------------------------------ */
-/* Progreso en la página de Misiones / Quests page overlay              */
+/* Overlay flotante compacto (píldora por defecto)                     */
 /* ------------------------------------------------------------------ */
 
 #vc-qt-questpage {
@@ -412,24 +530,38 @@
     top: 72px;
     right: 16px;
     z-index: 1200;
-    width: 330px;
+    width: 260px;
     max-width: calc(100vw - 32px);
-    max-height: calc(100vh - 160px);
-    overflow: hidden auto;
+    overflow: visible;
     pointer-events: none;
+    touch-action: none;
 }
 
 .vc-qt-overlay {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--border-subtle, rgb(255 255 255 / 8%));
+    width: 100%;
+    max-height: calc(100vh - 170px);
+    padding: 10px;
+    overflow-y: auto;
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
     border-radius: 14px;
-    background: var(--background-floating, #111214);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-    color: var(--text-default, var(--text-normal, #dbdee1));
+    background: var(--background-floating, var(--background-tertiary, #111214));
+    box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+    color: var(--text-normal, var(--text-default, #dbdee1));
     pointer-events: auto;
+    contain: layout paint;
+}
+
+.vc-qt-overlay-mode-mini {
+    box-sizing: border-box;
+    gap: 0;
+    padding: 6px 8px;
+    border-radius: 999px;
+    min-height: 36px;
+    overflow: hidden;
 }
 
 .vc-qt-overlay-head {
@@ -438,13 +570,29 @@
     justify-content: space-between;
     gap: 8px;
     min-width: 0;
+    cursor: grab;
+    user-select: none;
+}
+
+.vc-qt-pill {
+    cursor: pointer;
+}
+
+.vc-qt-pill-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
 }
 
 .vc-qt-overlay-title {
-    font-size: 14px;
-    font-weight: 700;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
+    font-size: 13px;
+    font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -452,34 +600,84 @@
 .vc-qt-overlay-actions {
     display: flex;
     flex-shrink: 0;
+    align-items: center;
     gap: 4px;
 }
 
-.vc-qt-overlay-btn {
-    padding: 3px 10px;
-    border: 1px solid var(--border-subtle, rgb(255 255 255 / 10%));
+.vc-qt-overlay-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    border: 1px solid var(--border-subtle, var(--background-modifier-accent));
     border-radius: 999px;
     background: var(--background-secondary, #2b2d31);
-    color: inherit;
-    font-size: 12px;
-    cursor: pointer;
-}
-
-.vc-qt-overlay-btn:hover {
-    background: var(--background-modifier-hover, rgb(255 255 255 / 8%));
-}
-
-.vc-qt-overlay-auto {
-    padding: 4px 8px;
-    border-radius: 8px;
-    background: rgb(35 165 90 / 15%);
-    color: #23a55a;
-    font-size: 12px;
+    color: var(--text-normal);
+    font-size: 11px;
     font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.vc-qt-overlay-icon:hover:not(:disabled) {
+    background: var(--background-modifier-hover);
+}
+
+.vc-qt-overlay-icon:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.vc-qt-overlay-icon[aria-pressed="true"] {
+    border-color: var(--brand-500, #5865f2);
+}
+
+.vc-qt-overlay-stop {
+    background: color-mix(in srgb, var(--status-danger, #f23f43) 18%, transparent);
+    border-color: color-mix(in srgb, var(--status-danger, #f23f43) 45%, transparent);
+    color: var(--status-danger, #f23f43);
+}
+
+.vc-qt-mini-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: var(--text-muted, #949ba4);
+}
+
+.vc-qt-mini-ejecutando {
+    background: var(--status-positive, #23a55a);
+    animation: vc-qt-pulse 1.6s ease-in-out infinite;
+}
+
+.vc-qt-mini-pausa_humana,
+.vc-qt-mini-paused {
+    background: var(--status-warning, #f0b232);
+}
+
+.vc-qt-mini-completado {
+    background: var(--status-positive, #23a55a);
+}
+
+.vc-qt-overlay-summary {
+    font-size: 11px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-qt-quick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
 }
 
 .vc-qt-overlay-empty {
-    padding: 16px 8px;
+    padding: 14px 8px;
     text-align: center;
     font-size: 12px;
     color: var(--text-muted, #949ba4);
@@ -492,21 +690,41 @@
     padding: 8px;
     border-radius: 10px;
     background: var(--background-secondary, #2b2d31);
+    cursor: pointer;
+    transition: background 0.15s ease;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 64px;
+}
+
+.vc-qt-overlay-row:hover {
+    background: var(--background-modifier-hover);
+}
+
+.vc-qt-overlay-row-active {
+    box-shadow: inset 0 0 0 1px var(--status-positive, #23a55a);
 }
 
 .vc-qt-overlay-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
 }
 
 .vc-qt-overlay-name {
     overflow: hidden;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.vc-qt-overlay-pct {
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted, #949ba4);
 }
 
 .vc-qt-overlay-status {
@@ -520,22 +738,28 @@
 }
 
 .vc-qt-overlay-status-completed {
-    background: rgb(35 165 90 / 18%);
-    color: #23a55a;
+    background: color-mix(in srgb, var(--status-positive, #23a55a) 18%, transparent);
+    color: var(--status-positive, #23a55a);
 }
 
 .vc-qt-overlay-status-inProgress {
-    background: rgb(88 101 242 / 18%);
-    color: #8b95ff;
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 18%, transparent);
+    color: var(--brand-500, #5865f2);
 }
 
-.vc-qt-overlay-status-claimed {
-    background: rgb(240 178 50 / 18%);
-    color: #f0b232;
+.vc-qt-overlay-status-claimed,
+.vc-qt-overlay-status-mobile {
+    background: color-mix(in srgb, var(--status-warning, #f0b232) 18%, transparent);
+    color: var(--status-warning, #f0b232);
+}
+
+.vc-qt-overlay-status-skipped {
+    background: color-mix(in srgb, var(--text-muted, #949ba4) 18%, transparent);
+    color: var(--text-muted, #949ba4);
 }
 
 .vc-qt-overlay-bar {
-    height: 6px;
+    height: 5px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--background-tertiary, #1e1f22);
@@ -544,229 +768,22 @@
 .vc-qt-overlay-fill {
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #5865f2, #7b8cff);
-    transition: width 0.5s ease;
+    background: var(--brand-500, #5865f2);
+    transition: width 0.4s ease;
 }
 
 .vc-qt-overlay-fill-completed,
 .vc-qt-overlay-fill-claimed {
-    background: linear-gradient(90deg, #23a55a, #3ddc84);
+    background: var(--status-positive, #23a55a);
 }
 
 .vc-qt-overlay-meta {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    font-size: 11px;
-    color: var(--text-muted, #949ba4);
-}
-
-.vc-qt-overlay-soon {
-    color: #f0b232;
-    font-weight: 600;
-}
-
-/* ------------------------------------------------------------------ */
-/* Vídeo flotante de reserva / fallback floating video                */
-/* ------------------------------------------------------------------ */
-
-#vc-qt-pip-fallback {
-    position: fixed;
-    right: 20px;
-    bottom: 96px;
-    z-index: 1500;
-    width: 360px;
-    height: 203px;
-    overflow: hidden;
-    border: 1px solid rgb(255 255 255 / 15%);
-    border-radius: 12px;
-    background: #000;
-    box-shadow: 0 10px 30px rgb(0 0 0 / 55%);
-}
-
-#vc-qt-pip-fallback video {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    background: #000;
-}
-
-.vc-qt-pip-idle {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-    color: #dbdee1;
-    font-size: 12px;
-    text-align: center;
-}
-
-.vc-qt-pip-close {
-    position: absolute;
-    top: 6px;
-    right: 8px;
-    border: none;
-    background: rgb(0 0 0 / 55%);
-    color: #fff;
-    font-size: 16px;
-    line-height: 1;
-    border-radius: 999px;
-    width: 22px;
-    height: 22px;
-    cursor: pointer;
-}
-
-/* Controles y modos del panel flotante / overlay controls and modes */
-
-.vc-qt-overlay {
-    width: 100%;
-}
-
-.vc-qt-overlay-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: 1px solid var(--border-subtle, rgb(255 255 255 / 12%));
-    border-radius: 6px;
-    background: var(--background-secondary, #2b2d31);
-    color: inherit;
-    font-size: 12px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.vc-qt-overlay-icon:hover {
-    background: var(--background-modifier-hover, rgb(255 255 255 / 10%));
-}
-
-.vc-qt-overlay-summary {
-    font-size: 11px;
-    color: var(--text-muted, #949ba4);
-}
-
-.vc-qt-overlay-auto-off {
-    background: rgb(148 155 164 / 12%);
-    color: var(--text-muted, #949ba4);
-}
-
-.vc-qt-overlay-pct {
-    flex-shrink: 0;
-    margin-left: auto;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--text-muted, #949ba4);
-}
-
-.vc-qt-overlay-row {
-    cursor: pointer;
-    transition: background 0.15s ease;
-}
-
-.vc-qt-overlay-row:hover {
-    background: var(--background-modifier-hover, rgb(255 255 255 / 7%));
-}
-
-.vc-qt-overlay-mode-wide .vc-qt-overlay-name {
-    font-size: 13px;
-}
-
-.vc-qt-overlay-mode-mini {
-    padding: 10px 12px;
-}
-
-.vc-qt-overlay-mini {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--text-muted, #949ba4);
-    text-align: right;
-}
-
-/* Cabecera compacta y controles del vídeo / compact header + video controls */
-
-.vc-qt-overlay-title {
-    flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.vc-qt-overlay-actions {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
-}
-
-.vc-qt-overlay-mode-mini .vc-qt-overlay-head {
-    gap: 6px;
-}
-
-.vc-qt-overlay-mode-mini .vc-qt-overlay-title {
-    font-size: 13px;
-}
-
-.vc-qt-overlay-mode-mini .vc-qt-overlay-btn {
-    padding: 2px 8px;
     font-size: 11px;
-}
-
-.vc-qt-overlay-mode-mini .vc-qt-overlay-auto,
-.vc-qt-overlay-mode-mini .vc-qt-overlay-mini {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.vc-qt-pip-bar {
-    position: absolute;
-    top: 6px;
-    right: 8px;
-    z-index: 2;
-    display: flex;
-    gap: 6px;
-}
-
-.vc-qt-pip-btn {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: none;
-    border-radius: 999px;
-    background: rgb(0 0 0 / 55%);
-    color: #fff;
-    font-size: 13px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.vc-qt-pip-btn:hover {
-    background: rgb(0 0 0 / 80%);
-}
-
-#vc-qt-pip-fallback {
-    position: fixed;
-}
-
-#vc-qt-pip-fallback video {
-    display: block;
-}
-
-/* Ajustes finos de la cabecera y del texto largo / final header + text polish */
-
-.vc-qt-overlay-auto {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.vc-qt-overlay-meta {
-    min-width: 0;
+    color: var(--text-muted, #949ba4);
 }
 
 .vc-qt-overlay-meta span {
@@ -780,84 +797,40 @@
     flex-shrink: 0;
 }
 
-.vc-qt-overlay-btn {
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
-.vc-qt-overlay-mode-wide .vc-qt-overlay-row {
-    padding: 9px 10px;
-}
-
-.vc-qt-overlay-mode-wide .vc-qt-overlay-meta {
-    font-size: 12px;
-}
-
-/* Panel arrastrable / draggable overlay */
-
-.vc-qt-overlay-head {
-    cursor: grab;
-    user-select: none;
-}
-
-.vc-qt-dragging {
-    opacity: 0.96;
-}
-
-.vc-qt-dragging .vc-qt-overlay-head {
-    cursor: grabbing;
-}
-
-#vc-qt-questpage {
-    touch-action: none;
-}
-
-/* Redimensionar el panel / resize grip */
-
-.vc-qt-overlay {
-    position: relative;
-}
-
-.vc-qt-overlay-grip {
-    position: absolute;
-    right: 3px;
-    bottom: 3px;
-    width: 12px;
-    height: 12px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    border-radius: 2px;
-    opacity: 0.35;
-    cursor: nwse-resize;
-}
-
-.vc-qt-overlay-grip:hover {
-    opacity: 0.85;
-}
-
-.vc-qt-resizing {
-    user-select: none;
-}
-
-/* El contenedor no recorta; el scroll vive en el panel para que el asa quede visible */
-
-#vc-qt-questpage {
-    overflow: visible;
-}
-
-.vc-qt-overlay {
-    max-height: calc(100vh - 170px);
-    overflow-y: auto;
+.vc-qt-overlay-soon {
+    color: var(--status-warning, #f0b232);
+    font-weight: 600;
 }
 
 .vc-qt-overlay-grip {
     position: absolute;
     right: 4px;
     bottom: 4px;
+    width: 14px;
+    height: 14px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    border-radius: 2px;
+    opacity: 0.45;
+    cursor: nwse-resize;
     pointer-events: auto;
 }
 
-/* Modo estrecho del panel: las filas se reacomodan en vez de recortarse */
+.vc-qt-overlay-grip:hover {
+    opacity: 0.9;
+}
+
+.vc-qt-dragging {
+    opacity: 0.95;
+}
+
+.vc-qt-dragging .vc-qt-overlay-head {
+    cursor: grabbing;
+}
+
+.vc-qt-resizing {
+    user-select: none;
+}
 
 .vc-qt-overlay-narrow .vc-qt-overlay-top {
     flex-wrap: wrap;
@@ -866,9 +839,6 @@
 
 .vc-qt-overlay-narrow .vc-qt-overlay-name {
     flex: 1 1 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .vc-qt-overlay-narrow .vc-qt-overlay-pct {
@@ -879,180 +849,35 @@
     margin-left: auto;
 }
 
-.vc-qt-overlay-narrow .vc-qt-overlay-meta {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
-}
-
-.vc-qt-overlay-narrow .vc-qt-overlay-meta span {
-    max-width: 100%;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-}
-
-.vc-qt-overlay-narrow .vc-qt-overlay-summary {
-    font-size: 10px;
-}
-
-.vc-qt-overlay-narrow .vc-qt-overlay-title {
-    font-size: 12px;
-}
-
-.vc-qt-overlay-grip {
-    width: 14px;
-    height: 14px;
-    opacity: 0.55;
-}
-
-.vc-qt-overlay-grip:hover {
-    opacity: 1;
-}
-
-/* Etiqueta especial para Quests que solo se completan en el móvil */
-
-.vc-qt-overlay-status-mobile {
-    background: rgba(250, 166, 26, 0.18);
-    color: #faa61a;
-    border-color: rgba(250, 166, 26, 0.4);
-}
-
-/* Fluidez: no pintar lo que está fuera de pantalla y aislar el panel flotante */
-
-.vc-qt-card {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 150px;
-}
-
-.vc-qt-overlay-row {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 64px;
-}
-
-.vc-qt-overlay {
-    contain: layout paint;
-}
-
 /* Accents scoped to the tracker, never Discord globally. */
 [data-qt-theme="steel"] { --qt-accent: #5291ce; }
 [data-qt-theme="lilac"] { --qt-accent: #a181d6; }
-[data-qt-theme] .vc-qt-progress-fill { background: var(--qt-accent, var(--brand-500)); }
 [data-qt-theme="steel"] .vc-qt-chip-active,
-[data-qt-theme="lilac"] .vc-qt-chip-active { box-shadow: inset 0 0 0 2px var(--qt-accent); }
-.vc-qt-preferences select {
-    background: var(--background-secondary, #212329);
-    color: var(--text-normal, #f1f3f5);
-    border: 1px solid var(--background-modifier-accent, #5e6272);
-    border-radius: 6px;
-    padding: 4px 8px;
+[data-qt-theme="lilac"] .vc-qt-chip-active,
+[data-qt-theme="steel"] .vc-qt-seg-active,
+[data-qt-theme="lilac"] .vc-qt-seg-active {
+    background: var(--qt-accent);
+    border-color: var(--qt-accent);
 }
-
-.vc-qt-console-guide {
-    background: var(--background-secondary);
-    border: 1px solid var(--background-modifier-accent);
-    border-radius: 9px;
-    padding: 8px 10px;
-}
-.vc-qt-console-guide summary { cursor: pointer; color: var(--header-primary); font-weight: 600; }
-.vc-qt-console-guide ol { padding-inline-start: 20px; margin-block: 8px; }
-.vc-qt-console-guide li { margin-block: 4px; }
-.vc-qt-console-guide p { color: var(--text-muted); margin-block: 8px; font-size: 12px; }
-
-/* Icono del rastreador: mismo símbolo en panel, overlay y chat. */
-.vc-qt-brand, .vc-qt-overlay-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    vertical-align: middle;
-}
-.vc-qt-brand svg, .vc-qt-overlay-title svg { flex: 0 0 auto; }
-.vc-qt-brand-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-
-.vc-qt-quick {
-    display:flex;
-    align-items:center;
-    gap:6px;
-    flex-wrap:wrap;
-    margin-top:6px;
-}
-.vc-qt-quick > button:first-child { flex: 1 1 auto; min-width: 90px; padding-inline: 8px; }
-.vc-qt-quick > button:disabled { opacity:.45; cursor:not-allowed; }
-.vc-qt-quick > button[aria-pressed="true"] { border-color:#818cf8; color:#c7d2fe; }
-
-/* Pastilla compacta de una sola línea, sin paneles ni texto que tapen el chat. */
-.vc-qt-overlay-mode-mini {
-    box-sizing: border-box;
-    padding: 5px 6px;
-    border-radius: 9px;
-    min-height: 34px;
-    overflow: hidden;
-    gap: 0;
-}
-.vc-qt-overlay-mode-mini .vc-qt-overlay-head { gap: 4px; }
-.vc-qt-overlay-mode-mini .vc-qt-overlay-title { gap: 4px; font-size: 11px; }
-.vc-qt-overlay-mode-mini .vc-qt-compact-actions { gap: 3px; flex: 0 0 auto; }
-.vc-qt-overlay-mode-mini .vc-qt-overlay-icon { width: 23px; height: 23px; font-size: 11px; flex: 0 0 23px; }
-.vc-qt-mini-dot { background: #23a55a; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; }
-.vc-qt-mini-dot.vc-qt-mini-paused { background: #f0b232; }
-.vc-qt-overlay-mode-normal { padding: 9px; max-height: min(440px, 55vh); }
-.vc-qt-overlay-mode-normal .vc-qt-overlay-row { padding: 6px 8px; }
-.vc-qt-overlay-mode-mini button:disabled { opacity: .45; cursor: not-allowed; }
-.vc-qt-overlay-mode-mini button[aria-pressed="true"] { border-color:#818cf8; }
-
-.vc-qt-quick > button { width: auto; min-width: 22px; padding-inline: 5px; }
-
-/* Cola de vídeos oficiales: controles compactos, sin ocultar el reproductor. */
-#vc-qt-videoqueue {
-    position: fixed;
-    right: 16px;
-    bottom: 76px;
-    z-index: 10000;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    max-width: min(94vw, 430px);
-    padding: 8px 10px;
-    border-radius: 12px;
-    border: 1px solid var(--background-modifier-accent, #484850);
-    background: var(--background-floating, #25252c);
-    color: var(--text-normal, #eee);
-    box-shadow: 0 4px 16px #0005;
-    font-size: 12px;
-}
-#vc-qt-videoqueue > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-#vc-qt-videoqueue > button {
-    flex-shrink: 0;
-    color: inherit;
-    background: var(--background-modifier-hover, #ffffff17);
-    padding: 6px 8px;
-    border-radius: 6px;
-    cursor: pointer;
-}
-#vc-qt-videoqueue > button:disabled { opacity: .5; cursor: default; }
-
-#vc-qt-videoqueue { flex-wrap: wrap; }
-#vc-qt-videoqueue > .vc-qt-queue-status {
-    width: 100%; color: var(--text-muted, #aaa); white-space: normal;
-    font-variant-numeric: tabular-nums;
-}
-#vc-qt-videoqueue > span:first-child { flex: 1 1 120px; white-space: normal; }
 
 /* El diálogo principal es modal: el flotante no debe quedar sobre él. */
 body:has(.vc-qt-root) #vc-qt-questpage {
     display: none !important;
 }
 
-.vc-qt-updates {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px;
-    border-radius: 8px;
-    background: var(--background-secondary, #24242a);
+/* Accesibilidad: respetar preferencias de movimiento reducido. */
+@media (prefers-reduced-motion: reduce) {
+    .vc-qt-radar-ejecutando .vc-qt-radar-dot,
+    .vc-qt-mini-ejecutando {
+        animation: none;
+    }
+
+    .vc-qt-progress-fill,
+    .vc-qt-overlay-fill,
+    .vc-qt-pause-fill,
+    .vc-qt-chip,
+    .vc-qt-seg-btn,
+    .vc-qt-overlay-row {
+        transition: none;
+    }
 }
-.vc-qt-updates > button { align-self: flex-start; }

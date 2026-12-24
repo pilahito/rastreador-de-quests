@@ -17,15 +17,30 @@ const videoLabels = new Set([
     "watch promotional video", "watch the ad", "ver anuncio de la mision"
 ]);
 
+const acceptLabels = new Set([
+    "aceptar mision", "aceptar la mision", "aceptar", "inscribirse",
+    "accept quest", "accept", "enroll", "start quest", "iniciar mision",
+    "aceitar missao", "aceitar a missao", "aceitar", "inscrever-se"
+]);
+
+export function esAccionAceptar(label: string): boolean {
+    const value = normalizar(label);
+    return acceptLabels.has(value);
+}
+
 export function esAccionVideo(label: string): boolean {
     const value = normalizar(label).replace(/\s*[·–—-]?\s*\(?(?:\d+\s*(?:s|seg|segundos|sec|seconds|min|minutos|minutes))\)?$/, "").trim();
     return videoLabels.has(value) ||
         /^(?:ver (?:el |un )?video|watch (?:the |a )?video) (?:para ganar|to earn) \d+ (?:orbs|orbes)$/.test(value);
 }
 
+function esTareaVideoEscritorio(t: { key: string; category: string }): boolean {
+    return t.category === "video" && !/MOBILE|XBOX|PLAYSTATION|CONSOLE/i.test(t.key);
+}
+
 export function puedeAbrirVideo(q: { status: string; tasks: readonly { key: string; category: string }[] }): boolean {
     return ["available", "inProgress"].includes(q.status)
-        && q.tasks.some(t => t.category === "video" && !/MOBILE|XBOX|PLAYSTATION|CONSOLE/i.test(t.key));
+        && q.tasks.some(esTareaVideoEscritorio);
 }
 
 export function destinoHttps(url: string | undefined): URL | undefined {
@@ -50,14 +65,57 @@ export function siguienteVideo<T extends VideoQuest>(quests: readonly T[], now =
 }
 
 
+export interface OpcionesCola {
+    incluirDisponibles?: boolean;
+    omitidas?: ReadonlySet<string> | readonly string[];
+}
+
+function esVideoPendiente(q: VideoQuest & { startsAt?: number }, now: number): boolean {
+    return q.tasks.some(t => esTareaVideoEscritorio(t) &&
+        !(t.target != null && t.target > 0 && t.value != null && t.value >= t.target))
+        && (q.startsAt == null || q.startsAt <= now)
+        && (q.expiresAt == null || q.expiresAt > now);
+}
+
+/**
+ * Priorización natural de la cola:
+ * 1) Misiones ya inscritas antes que nuevas disponibles.
+ * 2) Misiones con progreso parcial antes que las que están al 0%.
+ * 3) Fecha de caducidad más próxima.
+ * 4) Mayor porcentaje de avance.
+ */
+export function priorizarCola<T extends VideoQuest>(quests: readonly T[]): T[] {
+    return [...quests].sort((a, b) =>
+        Number(b.status === "inProgress") - Number(a.status === "inProgress")
+        || Number((b.progress ?? 0) > 0) - Number((a.progress ?? 0) > 0)
+        || (b.progress ?? 0) - (a.progress ?? 0)
+        || (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity));
+}
+
+/** Selecciona las misiones de vídeo para PC elegibles para la cola secuencial. */
+export function colaElegibles<T extends VideoQuest & { id: string; startsAt?: number }>(
+    quests: readonly T[],
+    opciones: OpcionesCola = {},
+    now = Date.now()
+): T[] {
+    const omitidas = opciones.omitidas instanceof Set
+        ? opciones.omitidas
+        : new Set(opciones.omitidas ?? []);
+    const estados = opciones.incluirDisponibles ? ["inProgress", "available"] : ["inProgress"];
+    const unique = new Map<string, T>();
+    for (const q of quests) {
+        if (omitidas.has(q.id) || !estados.includes(q.status) || !esVideoPendiente(q, now)) continue;
+        if (!unique.has(q.id)) unique.set(q.id, q);
+    }
+    return priorizarCola([...unique.values()]);
+}
+
 // Una cola de reproducción solo incluye misiones YA aceptadas por el usuario.
 // No inicia tareas exclusivas de consola/móvil ni modifica el progreso.
 export function colaVideos<T extends VideoQuest & { id: string; startsAt?: number; tasks: readonly { key: string; category: string; value?: number; target?: number }[] }>(quests: readonly T[], now = Date.now()): T[] {
     const unique = new Map<string, T>();
     for (const q of quests) {
-        if (q.status !== "inProgress" || !q.tasks.some(t => t.category === "video" && !/MOBILE|XBOX|PLAYSTATION|CONSOLE/i.test(t.key) &&
-                !(t.target != null && t.target > 0 && t.value != null && t.value >= t.target)) ||
-            (q.startsAt != null && q.startsAt > now) || (q.expiresAt != null && q.expiresAt <= now)) continue;
+        if (q.status !== "inProgress" || !esVideoPendiente(q, now)) continue;
         if (!unique.has(q.id)) unique.set(q.id, q);
     }
     return [...unique.values()].sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity) || (b.progress ?? 0) - (a.progress ?? 0));

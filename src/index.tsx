@@ -10,13 +10,14 @@ import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
 import { ApplicationCommandInputType } from "@api/Commands";
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
+import { useEffect, useState } from "@webpack/common";
 import definePlugin from "@utils/types";
 import { RadarIcon } from "./RadarIcon";
 import { recordHistory } from "./history";
 import { setLang, t } from "./i18n";
 import { buscarEstable } from "./actualizaciones";
 import { evaluarAvisosNuevas, resumenNuevas } from "./avisos";
-import { detenerCola } from "./cola";
+import { detenerCola, estadoIconoDesdeFase, obtenerEstadoCola, suscribirEstadoCola } from "./cola";
 import { cancelarAccesoMision } from "./nav";
 import { isMobileOnlyQuest } from "./platform";
 import { startQuestPageOverlay, stopQuestPageOverlay } from "./QuestOverlay";
@@ -37,10 +38,12 @@ interface TrackerState {
 }
 
 const QuestChatButton: ChatBarButtonFactory = ({ isMainChat }) => {
+    const [fase, setFase] = useState(() => obtenerEstadoCola().fase);
+    useEffect(() => suscribirEstadoCola(est => setFase(est.fase)), []);
     if (!isMainChat || !settings.store.showChatButton) return null;
     return (
         <ChatBarButton tooltip={t("openPanel")} onClick={() => openQuestPanel()}>
-            <RadarIcon />
+            <RadarIcon estado={estadoIconoDesdeFase(fase)} />
         </ChatBarButton>
     );
 };

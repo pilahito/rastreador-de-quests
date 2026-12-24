@@ -5,6 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## Próxima versión
 
+- Flujo secuencial en un clic con nuevo módulo `src/ritmoHumano.ts`: perfiles `sigiloso`, `humano` (por defecto) y `rapido`, pausas acampanadas entre fases, jitter que respeta el mínimo, descansos breves cada 2–3 misiones, auto-inscripción oficial opcional (`autoInscribir`), manejo de `429` / `Retry-After` con margen extra, backoff exponencial con jitter y cancelación limpia con `AbortController` (sin simulación ni *heartbeats* ficticios).
+- Renovación de la interfaz en `QuestPanel.tsx`: cabecera unificada con botón único **Iniciar todo / Detener**, selector en cápsula de perfil bloqueado mientras la cola está activa, estado en vivo con cuenta atrás tabular, insignias (*Activa*, *En cola*, *Completada*, *Omitida*), botón **Omitir**, tiempo estimado restante y acordeón para misiones completadas o caducadas.
+- Píldora flotante compacta por defecto en `QuestOverlay.ts` (expandible al hacer clic, con progreso/cuenta atrás y botón rápido de inicio o parada), protección frente a repintados durante el clic/arrastre y limpieza de temporizadores al desmontar.
+- Estados visuales en `RadarIcon.tsx` (`reposo`, `ejecutando`, `pausa_humana`, `completado`), estilos refactorizados en `style.css` con variables nativas de Discord, `tabular-nums` y `prefers-reduced-motion`, y traducciones completas en `es`, `en` y `pt`.
+- Actualización del manifiesto e integración en `instalador-rust` para incluir `ritmoHumano.ts` y `ritmoHumano.test.mjs`, y ampliación de la suite de pruebas (`ritmoHumano.test.mjs`, `cola.test.mjs`, `acciones.test.mjs` y `tests/auto.test.mjs`).
 - Instalador Rust multiplataforma con detección de instalación, copia de seguridad y compilación opcional.
 - Automatización siempre desactivada al abrir Discord; no reanuda una sesión anterior.
 - Reproductor de anuncios disponible también en las Quests de vídeo de escritorio: controles reproducir/pausar y aviso de error de reproducción.

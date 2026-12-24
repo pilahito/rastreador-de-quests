@@ -5,30 +5,38 @@
  */
 
 /*
- * QuestTracker — panel flotante con el progreso dentro de la página de Misiones.
- *
- * Se monta solo en Discord → Misiones (/quest-home) y muestra todas las Quests con su
- * progreso, recompensa, tiempo restante y estado. Desde su cabecera puedes:
- *   - arrastrarlo a donde quieras (y recuerda la posición),
- *   - abrir el panel completo,
- *   - maximizar/restaurar (más ancho y con detalle),
- *   - minimizar a una pastilla.
- * Vive en su propio contenedor (nunca dentro del DOM de React de Discord) para no
- * romper la página si Discord cambia.
+ * QuestTracker — píldora flotante compacta no intrusiva.
+ * Por defecto muestra una píldora discreta (estado + progreso + parada rápida)
+ * que se expande al hacer clic. Se arrastra y recuerda su posición.
  */
 
 import * as DataStore from "@api/DataStore";
 
-import { iniciarCola } from "./cola";
-import { colaVideos, siguienteVideo, siguienteJuego } from "./acciones";
-import { abrirSiguienteVideo, abrirSiguienteJuego, alternarAudioVideo, alternarMinirreproductor, pipActivo, videoOficialVisible } from "./nav";
+import { colaElegibles, siguienteJuego, siguienteVideo } from "./acciones";
+import {
+    detenerCola,
+    estadoIconoDesdeFase,
+    type EstadoCola,
+    iniciarCola,
+    obtenerEstadoCola,
+    suscribirEstadoCola
+} from "./cola";
 import { formatDuration, StringKey, t } from "./i18n";
+import {
+    abrirSiguienteJuego,
+    abrirSiguienteVideo,
+    alternarAudioVideo,
+    alternarMinirreproductor,
+    pipActivo,
+    videoOficialVisible
+} from "./nav";
 import { isConsoleOnlyQuest, isMobileOnlyQuest } from "./platform";
-import { radarIconNode } from "./RadarIcon";
 import { openQuestPanel } from "./QuestPanel";
 import { isExpiringSoon, QuestInfo, QuestStatus, readQuestsFrom } from "./quests";
-import { alternarSeguimiento, settings } from "./settings";
+import { radarIconNode } from "./RadarIcon";
+import { formatearCuentaAtras } from "./ritmoHumano";
 import { seguimiento } from "./seguimiento";
+import { alternarSeguimiento, settings } from "./settings";
 import { getQuestStore, logger, subscribeStore } from "./store";
 
 const CONTAINER_ID = "vc-qt-questpage";
@@ -54,10 +62,12 @@ const STATUS_ORDER: Record<QuestStatus, number> = {
 
 let container: HTMLDivElement | null = null;
 let routerTimer: ReturnType<typeof setInterval> | undefined;
+let routerStartTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let refreshDebounce: ReturnType<typeof setTimeout> | undefined;
 let unsubscribe: (() => void) | undefined;
 let unsubscribeTracking: (() => void) | undefined;
+let unsubscribeQueue: (() => void) | undefined;
 let lastQuests: QuestInfo[] = [];
 let allQuests: QuestInfo[] = [];
 let wasQuestPage = false;
@@ -74,11 +84,6 @@ function setMode(next: OverlayMode): void {
     refresh();
 }
 
-/**
- * ¿Estamos en la página de Misiones de Discord?
- * Solo mira la ruta: leer `document.body.innerText` cada segundo obliga a Discord a
- * recalcular el layout de toda la página y era el mayor coste del panel.
- */
 function isQuestPage(): boolean {
     try {
         const path = location.pathname;
@@ -95,8 +100,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
     return node;
 }
 
-function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
-    const button = el("button", "vc-qt-overlay-icon", icon);
+function iconButton(icon: string, title: string, onClick: () => void, extraClass?: string): HTMLButtonElement {
+    const button = el("button", extraClass ? `vc-qt-overlay-icon ${extraClass}` : "vc-qt-overlay-icon", icon);
     button.type = "button";
     button.title = title;
     button.setAttribute("aria-label", title);
@@ -115,29 +120,53 @@ function sortQuests(list: QuestInfo[]): QuestInfo[] {
             || (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity));
 }
 
-function quickControls(paused: boolean, compact = false): HTMLElement {
-    const quick = el("div", compact ? "vc-qt-overlay-actions vc-qt-compact-actions" : "vc-qt-quick");
-    const queue = iconButton(compact ? "▶▶" : "▶▶ " + t("queueStart"), t("queueStart"), () => iniciarCola());
-    const videoCount = colaVideos(allQuests).length;
-    queue.title = `${t("queueStart")} · ${videoCount} ${t("queueCompatible")}`;
-    queue.disabled = paused;
-    quick.append(queue);
-    const next = iconButton(compact ? "▶" : "▶ " + t("nextVideo"), t("nextVideo"), () => abrirSiguienteVideo(readQuestsFrom(getQuestStore(true))));
+function textoPildora(estado: EstadoCola, quests: QuestInfo[], paused: boolean): string {
+    if (estado.activa) {
+        if (estado.cuentaAtrasMs > 0) {
+            const label = estado.mensaje ?? t("phaseHumanPause");
+            return `${label} · ${formatearCuentaAtras(estado.cuentaAtrasMs)}`;
+        }
+        const activa = allQuests.find(q => q.id === estado.questActivaId);
+        if (activa) return `${Math.round(activa.progress * 100)}% · ${activa.name}`;
+        if (estado.total > 0) return `${Math.min(estado.indice || 1, estado.total)}/${estado.total}`;
+        return estado.mensaje ?? t("phaseRunning");
+    }
+    if (paused) return t("phaseStopped");
+    if (estado.fase === "completado") return t("overlayPillDone");
+    const enCurso = quests.find(q => q.status === "inProgress");
+    if (enCurso) return `${Math.round(enCurso.progress * 100)}% · ${enCurso.name}`;
+    return t("overlayPillIdle");
+}
+
+function quickControls(paused: boolean, estado: EstadoCola): HTMLElement {
+    const quick = el("div", "vc-qt-quick");
+    const elegibles = colaElegibles(allQuests, {
+        incluirDisponibles: settings.store.autoInscribir !== false,
+        omitidas: estado.omitidas
+    }).length;
+    if (estado.activa) {
+        quick.append(iconButton("■ " + t("autoStopAll"), t("overlayPillStop"), () => detenerCola(), "vc-qt-overlay-stop"));
+    } else {
+        const start = iconButton("▶ " + t("autoStartAll"), `${t("autoStartAll")} · ${elegibles}`, () => iniciarCola());
+        start.disabled = paused || elegibles === 0;
+        quick.append(start);
+    }
+    const next = iconButton("▶ " + t("nextVideo"), t("nextVideo"), () => abrirSiguienteVideo(readQuestsFrom(getQuestStore(true))));
     next.disabled = paused || !siguienteVideo(allQuests);
+    quick.append(next);
+
     const video = videoOficialVisible();
-    if (!compact || (!video && !pipActivo())) quick.append(next);
     if (video || pipActivo()) {
-        const mini = iconButton(compact ? "▣" : "▣ " + t(pipActivo() ? "closePip" : "openPip"), t(pipActivo() ? "closePip" : "openPip"), () => {
+        const mini = iconButton("▣ " + t(pipActivo() ? "closePip" : "openPip"), t(pipActivo() ? "closePip" : "openPip"), () => {
             void alternarMinirreproductor().finally(() => { lastSignature = ""; refresh(); });
         });
         mini.setAttribute("aria-pressed", String(pipActivo()));
         quick.append(mini);
     }
-    if (!compact) {
-        const game = iconButton("🎮 " + t("nextGame"), t("nextGame"), () => abrirSiguienteJuego(readQuestsFrom(getQuestStore(true))));
-        game.disabled = paused || !siguienteJuego(allQuests);
-        quick.append(game);
-    }
+    const game = iconButton("🎮 " + t("nextGame"), t("nextGame"), () => abrirSiguienteJuego(readQuestsFrom(getQuestStore(true))));
+    game.disabled = paused || !siguienteJuego(allQuests);
+    quick.append(game);
+
     const muted = !!settings.store.avisosSilenciados;
     const bell = iconButton(muted ? "🔕" : "🔔", t(muted ? "unmuteAlerts" : "muteAlerts"), () => {
         settings.store.avisosSilenciados = !settings.store.avisosSilenciados;
@@ -146,6 +175,7 @@ function quickControls(paused: boolean, compact = false): HTMLElement {
     });
     bell.setAttribute("aria-pressed", String(muted));
     quick.append(bell);
+
     if (video) {
         const audio = iconButton(video.muted ? "🔇" : "🔊", t(video.muted ? "unmuteVideo" : "muteVideo"), () => {
             alternarAudioVideo();
@@ -158,55 +188,105 @@ function quickControls(paused: boolean, compact = false): HTMLElement {
     return quick;
 }
 
-function buildHeader(quests: QuestInfo[]): HTMLElement {
+function buildPill(quests: QuestInfo[], estado: EstadoCola): HTMLElement {
+    const paused = seguimiento.pausado();
+    const iconEstado = estadoIconoDesdeFase(estado.fase);
+    const pill = el("div", `vc-qt-overlay-head vc-qt-pill vc-qt-pill-${iconEstado}`);
+    pill.title = t("overlayExpand");
+    pill.addEventListener("click", () => {
+        if (didDrag) return;
+        setMode("normal");
+    });
+
+    const dot = el("span", `vc-qt-mini-dot vc-qt-mini-${iconEstado}`);
+    dot.classList.toggle("vc-qt-mini-paused", paused && !estado.activa);
+    const label = el("span", "vc-qt-pill-label vc-qt-tabular", textoPildora(estado, quests, paused));
+    const title = el("div", "vc-qt-overlay-title");
+    title.append(radarIconNode(16, iconEstado), dot, label);
+
+    const actions = el("div", "vc-qt-overlay-actions vc-qt-compact-actions");
+    if (estado.activa) {
+        actions.append(iconButton("■", t("overlayPillStop"), () => detenerCola(), "vc-qt-overlay-stop"));
+    } else {
+        const start = iconButton("▶", t("overlayPillStart"), () => iniciarCola());
+        const elegibles = colaElegibles(allQuests, {
+            incluirDisponibles: settings.store.autoInscribir !== false,
+            omitidas: estado.omitidas
+        }).length;
+        start.disabled = paused || elegibles === 0;
+        actions.append(start);
+    }
+
+    pill.append(title, actions);
+    return pill;
+}
+
+function buildHeader(quests: QuestInfo[], estado: EstadoCola): HTMLElement {
+    if (mode === "mini") return buildPill(quests, estado);
+
     const head = el("div", "vc-qt-overlay-head");
     const title = el("div", "vc-qt-overlay-title");
     const paused = seguimiento.pausado();
+    const iconEstado = estadoIconoDesdeFase(estado.fase);
     const inProgress = quests.filter(q => q.status === "inProgress").length;
     const claimable = quests.filter(q => q.status === "completed").length;
-    title.append(radarIconNode(mode === "mini" ? 16 : 18), el("span", "vc-qt-brand-label", t("overlayTitle")));
-    title.title = `${t("overlayTitle")} · ${t(paused ? "trackingPaused" : "trackingLive")} · ${inProgress} ${t("summaryInProgress")} · ${claimable} ${t("summaryClaimable")}`;
+    title.append(radarIconNode(18, iconEstado), el("span", "vc-qt-brand-label", t("overlayTitle")));
+
     const control = iconButton(paused ? "⏵" : "Ⅱ", t(paused ? "trackingResume" : "trackingPause"), alternarSeguimiento);
     control.setAttribute("aria-pressed", String(paused));
 
-    if (mode === "mini") {
-        const actions = quickControls(paused, true);
-        actions.prepend(control);
-        actions.append(iconButton("▢", t("overlayExpand"), () => setMode("normal")));
-        const dot = el("span", "vc-qt-mini-dot");
-        dot.classList.toggle("vc-qt-mini-paused", paused);
-        dot.title = t(paused ? "trackingPaused" : "trackingLive");
-        title.append(dot);
-        head.append(title, actions);
-        return head;
-    }
-
     const actions = el("div", "vc-qt-overlay-actions");
-    actions.append(control,
+    actions.append(
+        control,
         iconButton("—", t("overlayMinimize"), () => setMode("mini")),
         iconButton("⛶", t(mode === "wide" ? "overlayRestore" : "overlayMaximize"), () => setMode(mode === "wide" ? "normal" : "wide")),
         iconButton("▤", t("overlayOpenPanel"), () => openQuestPanel())
     );
     head.append(title, actions);
+
     const wrap = el("div");
-    wrap.append(head, el("div", "vc-qt-overlay-summary", t(paused ? "trackingPaused" : "trackingLive")), quickControls(paused));
-    wrap.append(el("div", "vc-qt-overlay-summary", `${inProgress} ${t("summaryInProgress")} · ${claimable} ${t("summaryClaimable")}`));
+    wrap.append(head);
+    const estadoTexto = estado.activa && estado.cuentaAtrasMs > 0
+        ? `${estado.mensaje ?? t("phaseHumanPause")} · ${formatearCuentaAtras(estado.cuentaAtrasMs)}`
+        : estado.activa
+            ? (estado.mensaje ?? t("phaseRunning"))
+            : t(paused ? "trackingPaused" : "trackingLive");
+    wrap.append(el("div", "vc-qt-overlay-summary vc-qt-tabular", estadoTexto));
+    wrap.append(quickControls(paused, estado));
+    wrap.append(el("div", "vc-qt-overlay-summary vc-qt-tabular", `${inProgress} ${t("summaryInProgress")} · ${claimable} ${t("summaryClaimable")}`));
     return wrap;
 }
 
-function buildRow(quest: QuestInfo): HTMLElement {
+function buildRow(quest: QuestInfo, estado: EstadoCola): HTMLElement {
     const pct = Math.round(quest.progress * 100);
     const mobileOnly = isMobileOnlyQuest(quest);
     const consoleOnly = isConsoleOnlyQuest(quest) && (quest.status === "inProgress" || quest.status === "available");
-    const row = el("div", "vc-qt-overlay-row vc-qt-overlay-row-" + quest.status);
+    const isActiva = estado.activa && estado.questActivaId === quest.id;
+    const isOmitida = estado.omitidas.includes(quest.id);
+    const row = el("div", `vc-qt-overlay-row vc-qt-overlay-row-${quest.status}${isActiva ? " vc-qt-overlay-row-active" : ""}`);
     row.title = `${quest.name} · ${quest.reward} · ${pct}%`;
     row.addEventListener("click", () => openQuestPanel());
 
     const top = el("div", "vc-qt-overlay-top");
     const name = el("div", "vc-qt-overlay-name", quest.name);
-    const pctEl = el("span", "vc-qt-overlay-pct", `${pct}%`);
-    const status = el("span", "vc-qt-overlay-status vc-qt-overlay-status-" + (mobileOnly || consoleOnly ? "mobile" : quest.status),
-        t(mobileOnly ? "overlayMobile" : consoleOnly ? "platformConsole" : STATUS_KEYS[quest.status]));
+    const pctEl = el("span", "vc-qt-overlay-pct vc-qt-tabular", `${pct}%`);
+    const statusKey: StringKey = isOmitida
+        ? "badgeSkipped"
+        : isActiva
+            ? "badgeActive"
+            : mobileOnly
+                ? "overlayMobile"
+                : consoleOnly
+                    ? "platformConsole"
+                    : STATUS_KEYS[quest.status];
+    const statusCls = isOmitida
+        ? "skipped"
+        : isActiva
+            ? "inProgress"
+            : mobileOnly || consoleOnly
+                ? "mobile"
+                : quest.status;
+    const status = el("span", `vc-qt-overlay-status vc-qt-overlay-status-${statusCls}`, t(statusKey));
     if (mobileOnly || consoleOnly) status.title = t(mobileOnly ? "mobileOnly" : "consoleOnly");
     top.append(name, pctEl, status);
 
@@ -215,7 +295,7 @@ function buildRow(quest: QuestInfo): HTMLElement {
     fill.style.width = `${pct}%`;
     bar.append(fill);
 
-    const meta = el("div", "vc-qt-overlay-meta");
+    const meta = el("div", "vc-qt-overlay-meta vc-qt-tabular");
     const reward = el("span", undefined, `🎁 ${quest.reward}`);
     const right = el("span", undefined, mobileOnly
         ? t("overlayMobileHint")
@@ -234,12 +314,15 @@ function buildRow(quest: QuestInfo): HTMLElement {
 }
 
 /* ------------------------------------------------------------------ */
-/* Arrastrar y recordar la posición / drag and remember position       */
+/* Arrastrar y recordar la posición                                    */
 /* ------------------------------------------------------------------ */
 
 let savedPos: { left: number; top: number; } | null = null;
 let customWidth: number | null = null;
 let posRequested = false;
+let didDrag = false;
+let pointerDown = false;
+let pointerReleaseTimer: ReturnType<typeof setTimeout> | undefined;
 
 const MIN_WIDTH = 280;
 
@@ -248,7 +331,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function defaultWidth(): number {
-    return mode === "wide" ? 440 : mode === "mini" ? 248 : 296;
+    return mode === "wide" ? 440 : mode === "mini" ? 260 : 310;
 }
 
 function currentWidth(): number {
@@ -268,7 +351,6 @@ function setPos(left: number, top: number): void {
     applyPos();
 }
 
-/** Agrupa eventos de ratón por frame: mover/redimensionar sin forzar layout en cada píxel. */
 function rafThrottle(fn: (...args: any[]) => void): (...args: any[]) => void {
     let frame = 0;
     let lastArgs: any[] | null = null;
@@ -289,7 +371,6 @@ function setWidth(width: number, live = false): void {
     customWidth = clamp(Math.round(width), MIN_WIDTH, Math.max(MIN_WIDTH, window.innerWidth - 40));
     container.style.width = `${customWidth}px`;
     applyPos();
-    // Durante el arrastre basta con cambiar el ancho; se repinta una vez al soltar.
     const root = container.querySelector(".vc-qt-overlay");
     root?.classList.toggle("vc-qt-overlay-narrow", customWidth < 320);
     if (!live) {
@@ -319,7 +400,6 @@ function loadPos(): void {
         .catch(e => logger.debug("No se pudo leer el ancho del panel", e));
 }
 
-/** Asa de la esquina para ensanchar el panel arrastrando. */
 function makeResizeGrip(): HTMLElement {
     const grip = el("div", "vc-qt-overlay-grip");
     grip.title = t("overlayResize");
@@ -339,7 +419,6 @@ function makeResizeGrip(): HTMLElement {
                 void DataStore.set(WIDTH_KEY, customWidth)
                     .catch(e => logger.debug("No se pudo guardar el ancho del panel", e));
             }
-            // Un solo repintado al soltar.
             lastSignature = "";
             refresh();
         };
@@ -350,11 +429,30 @@ function makeResizeGrip(): HTMLElement {
 }
 
 function attachDrag(host: HTMLElement): void {
+    const clearPointer = () => {
+        window.removeEventListener("mouseup", clearPointer);
+        window.removeEventListener("pointercancel", clearPointer);
+        if (pointerReleaseTimer) clearTimeout(pointerReleaseTimer);
+        pointerReleaseTimer = setTimeout(() => {
+            pointerReleaseTimer = undefined;
+            pointerDown = false;
+            if (!host.classList.contains("vc-qt-dragging")) render(lastQuests);
+        }, 0);
+    };
+
     host.addEventListener("mousedown", (event: MouseEvent) => {
         if (event.button !== 0) return;
+        // Protege también clics en botones y filas frente a repintados durante cuentas atrás.
+        pointerDown = true;
+        window.addEventListener("mouseup", clearPointer, { once: true });
+        window.addEventListener("pointercancel", clearPointer, { once: true });
+
         const target = event.target as HTMLElement | null;
         if (!target?.closest?.(".vc-qt-overlay-head") || target.closest("button")) return;
 
+        didDrag = false;
+        const startX = event.clientX;
+        const startY = event.clientY;
         const rect = host.getBoundingClientRect();
         const offsetX = event.clientX - rect.left;
         const offsetY = event.clientY - rect.top;
@@ -362,6 +460,7 @@ function attachDrag(host: HTMLElement): void {
         event.preventDefault();
 
         const move = rafThrottle((e: MouseEvent) => {
+            if (Math.hypot(e.clientX - startX, e.clientY - startY) > 4) didDrag = true;
             const width = host.offsetWidth || rect.width;
             setPos(
                 clamp(e.clientX - offsetX, 0, window.innerWidth - width - 8),
@@ -372,16 +471,19 @@ function attachDrag(host: HTMLElement): void {
             window.removeEventListener("mousemove", move);
             window.removeEventListener("mouseup", up);
             host.classList.remove("vc-qt-dragging");
-            if (savedPos) {
+            if (didDrag && savedPos) {
                 void DataStore.set(POS_KEY, savedPos)
                     .catch(e => logger.debug("No se pudo guardar la posición del panel", e));
             }
+            // Refresca tras soltar por si hubo actualizaciones de cuenta atrás durante el arrastre.
+            render(lastQuests);
+            // Limpia el flag tras el click inmediato del ratón.
+            setTimeout(() => { didDrag = false; }, 0);
         };
         window.addEventListener("mousemove", move);
         window.addEventListener("mouseup", up);
     });
 
-    // Doble clic en la cabecera: vuelve a la esquina por defecto.
     host.addEventListener("dblclick", (event: MouseEvent) => {
         const target = event.target as HTMLElement | null;
         if (!target?.closest?.(".vc-qt-overlay-head") || target.closest("button")) return;
@@ -392,24 +494,27 @@ function attachDrag(host: HTMLElement): void {
         void DataStore.del(POS_KEY).catch(() => { });
     });
 
-    // Un único listener de resize en toda la sesión (antes se acumulaba uno por montaje).
     if (!resizeBound) {
         resizeBound = true;
         window.addEventListener("resize", () => applyPos());
     }
 }
-function render(quests: QuestInfo[]): void {
-    if (!container) return;
 
-    // Opacidad y ocultar-cuando-vacío se aplican siempre, aunque el resto no cambie.
+function render(quests: QuestInfo[]): void {
+    if (!container || pointerDown || container.classList.contains("vc-qt-dragging")) return;
+
+    const estado = obtenerEstadoCola();
     container.dataset.qtTheme = settings.store.theme ?? "discord";
     const opacity = Number(settings.store.overlayOpacity);
     container.style.opacity = Number.isFinite(opacity) ? String(clamp(opacity, 50, 100) / 100) : "0.95";
-    const hideWhenEmpty = settings.store.overlayHideWhenEmpty !== false && quests.length === 0 && !siguienteVideo(allQuests) && !seguimiento.pausado();
+    const hideWhenEmpty = settings.store.overlayHideWhenEmpty !== false
+        && !estado.activa
+        && quests.length === 0
+        && !siguienteVideo(allQuests)
+        && !seguimiento.pausado();
     container.style.display = hideWhenEmpty ? "none" : "";
 
     const width = currentWidth();
-    // Hash barato en vez de JSON.stringify de todas las Quests.
     let hash = 2166136261;
     hash = Math.imul(hash ^ mode.length, 16777619);
     hash = Math.imul(hash ^ width, 16777619);
@@ -418,7 +523,8 @@ function render(quests: QuestInfo[]): void {
         hash = Math.imul(hash ^ STATUS_ORDER[q.status], 16777619);
         if (q.expiresAt) hash = Math.imul(hash ^ q.expiresAt, 16777619);
     }
-    const signature = `${seguimiento.pausado()}:${quests.length}:${hash}:${settings.store.avisosSilenciados}:${siguienteVideo(allQuests)?.id ?? ""}:${videoOficialVisible()?.muted ?? "none"}::${settings.store.lang}:${pipActivo()}:${siguienteJuego(allQuests)?.id ?? ""}`;
+    const qSig = `${estado.activa}:${estado.fase}:${estado.questActivaId ?? ""}:${estado.cuentaAtrasSeg}:${estado.omitidas.length}`;
+    const signature = `${seguimiento.pausado()}:${quests.length}:${hash}:${qSig}:${settings.store.avisosSilenciados}:${settings.store.autoInscribir}:${videoOficialVisible()?.muted ?? "none"}:${settings.store.lang}:${pipActivo()}`;
     if (signature === lastSignature) return;
     lastSignature = signature;
 
@@ -427,11 +533,11 @@ function render(quests: QuestInfo[]): void {
 
     const root = el("div", "vc-qt-overlay vc-qt-overlay-mode-" + mode);
     root.classList.toggle("vc-qt-overlay-narrow", width < 320);
-    root.append(buildHeader(quests));
+    root.append(buildHeader(quests, estado));
 
     if (mode !== "mini") {
         if (!quests.length) root.append(el("div", "vc-qt-overlay-empty", t("overlayNoQuests")));
-        for (const quest of quests) root.append(buildRow(quest));
+        for (const quest of quests) root.append(buildRow(quest, estado));
     }
 
     container.replaceChildren(root);
@@ -444,7 +550,6 @@ function refresh(): void {
         if (seguimiento.pausado()) { render(lastQuests); return; }
         const all = sortQuests(readQuestsFrom(getQuestStore()));
         allQuests = all;
-        // Por defecto solo lo que importa: en curso y recompensas por reclamar.
         const quests = settings.store.overlayShowAll
             ? all
             : all.filter(q => q.status === "inProgress" || q.status === "completed");
@@ -455,7 +560,6 @@ function refresh(): void {
     }
 }
 
-/** Refresco agrupado: varios eventos del store seguidos no repintan varias veces. */
 function scheduleRefresh(delay = 350): void {
     if (refreshDebounce || seguimiento.pausado()) return;
     refreshDebounce = setTimeout(() => {
@@ -478,8 +582,6 @@ function mount(): void {
     loadPos();
     lastSignature = "";
     refresh();
-    // Refresco de respaldo cada 5 s: los cambios reales llegan por el store (agrupados) y
-    // nada de trabajo con la ventana minimizada. El store y los avisos siguen al día.
     refreshTimer = setInterval(() => {
         if (!document.hidden) refresh();
     }, 5000);
@@ -493,9 +595,15 @@ function mount(): void {
         refreshDebounce = undefined;
         refresh();
     });
+    unsubscribeQueue = suscribirEstadoCola(() => {
+        if (!document.hidden) render(lastQuests);
+    });
 }
 
 function unmount(): void {
+    if (pointerReleaseTimer) clearTimeout(pointerReleaseTimer);
+    pointerReleaseTimer = undefined;
+    pointerDown = false;
     if (refreshTimer) clearInterval(refreshTimer);
     refreshTimer = undefined;
     if (refreshDebounce) clearTimeout(refreshDebounce);
@@ -504,6 +612,8 @@ function unmount(): void {
         visibilityBound = false;
         document.removeEventListener("visibilitychange", onVisibilityChange);
     }
+    unsubscribeQueue?.();
+    unsubscribeQueue = undefined;
     unsubscribeTracking?.();
     unsubscribeTracking = undefined;
     unsubscribe?.();
@@ -513,7 +623,6 @@ function unmount(): void {
     lastSignature = "";
 }
 
-/** Arranca el vigilante de ruta: monta/desmonta el panel al entrar/salir de Misiones. */
 export function startQuestPageOverlay(): void {
     if (routerTimer) return;
     const sync = () => {
@@ -530,10 +639,15 @@ export function startQuestPageOverlay(): void {
         else if (container) unmount();
     };
     routerTimer = setInterval(sync, 1000);
-    setTimeout(sync, 1500);
+    routerStartTimer = setTimeout(() => {
+        routerStartTimer = undefined;
+        sync();
+    }, 1500);
 }
 
 export function stopQuestPageOverlay(): void {
+    if (routerStartTimer) clearTimeout(routerStartTimer);
+    routerStartTimer = undefined;
     if (routerTimer) clearInterval(routerTimer);
     routerTimer = undefined;
     unmount();

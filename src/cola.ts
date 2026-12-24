@@ -1,242 +1,973 @@
 /*
+ * Vencord, a Discord client mod
  * Copyright (c) 2026 pilahito
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 import { showToast } from "@webpack/common";
 
-import { colaVideos, mismaFuenteVideo, videoConfirmado } from "./acciones";
-import { t } from "./i18n";
-import { abrirMision, cancelarAccesoMision, cerrarVideoTerminado, videosOficialesVisibles } from "./nav";
+import { colaElegibles, mismaFuenteVideo, videoConfirmado } from "./acciones";
+import { type StringKey, t } from "./i18n";
+import {
+    abrirMision,
+    aceptarMision,
+    cancelarAccesoMision,
+    cerrarVideoTerminado,
+    videosOficialesVisibles
+} from "./nav";
 import { type QuestInfo, readQuestsFrom } from "./quests";
+import {
+    type ControladorRitmo,
+    crearControladorRitmo,
+    esErrorAbort,
+    type InfoCuentaAtras,
+    normalizarPerfilRitmo,
+    parseRetryAfterMs,
+    type PerfilRitmo
+} from "./ritmoHumano";
 import { seguimiento } from "./seguimiento";
+import { settings } from "./settings";
 import { getQuestStore } from "./store";
 
-type Sesion = {
-    ids: string[];
-    index: number;
-    view: HTMLDivElement;
-    title: HTMLSpanElement;
-    pauseButton: HTMLButtonElement;
-    timer?: ReturnType<typeof setTimeout>;
-    video?: HTMLVideoElement;
-    terminado?: HTMLVideoElement;
-    status?: HTMLSpanElement;
-    dispose?: () => void;
-};
-let sesion: Sesion | undefined;
-const leer = () => readQuestsFrom(getQuestStore() ?? getQuestStore(true));
-// En un segundo monitor Discord puede estar visible sin tener el foco.
-// No activamos la ventana, no simulamos eventos de foco ni alteramos visibilidad.
-const visible = () => document.visibilityState === "visible";
-const pagina = () => /^\/(quest-home|quests)(?:\/|$)/.test(location.pathname);
+export type FaseCola =
+    | "inactivo"
+    | "iniciando"
+    | "revisando"
+    | "inscribiendo"
+    | "ejecutando"
+    | "pausa_humana"
+    | "detenido"
+    | "completado";
 
-function limpiar(s: Sesion) {
-    clearTimeout(s.timer);
-    s.dispose?.();
-    s.dispose = undefined;
-    s.video = undefined;
+export type TipoPausaCola =
+    | "arranque"
+    | "lectura"
+    | "trasInscribir"
+    | "transicion"
+    | "descanso"
+    | "rate_limit"
+    | "reintento";
+
+export interface ErrorCola {
+    status?: number;
+    retryAfter?: string | number | null;
+    retryAfterMs?: number;
+    retryable?: boolean;
+    message?: string;
 }
 
-export function detenerCola(pausarVideo = true) {
-    const s = sesion;
-    if (!s) return;
-    sesion = undefined;
-    cancelarAccesoMision();
-    if (pausarVideo && s.video && !s.video.ended) s.video.pause();
-    limpiar(s);
-    s.view.remove();
+export type MotivoAcceso = "card" | "button" | "ambiguous" | "blocked" | "rate_limit" | "network";
+
+export interface EstadoCola {
+    readonly activa: boolean;
+    readonly fase: FaseCola;
+    readonly perfil: PerfilRitmo;
+    readonly questActivaId?: string;
+    readonly questActivaNombre?: string;
+    readonly indice: number;
+    readonly total: number;
+    readonly completadas: number;
+    readonly omitidas: readonly string[];
+    readonly enCola: readonly string[];
+    readonly pausaTipo?: TipoPausaCola;
+    readonly cuentaAtrasMs: number;
+    readonly cuentaAtrasSeg: number;
+    readonly pausaTotalMs: number;
+    readonly mensajeKey?: StringKey;
+    readonly mensaje?: string;
+    readonly error?: string;
 }
 
-function aviso(s: Sesion, mensaje: string) {
-    if (sesion !== s) return;
-    // Mantiene el diagnóstico en pantalla hasta que el usuario cierre la cola.
-    cancelarAccesoMision();
-    limpiar(s);
-    s.pauseButton.disabled = true;
-    s.title.textContent = mensaje;
-    s.title.title = mensaje;
-    if (s.status) s.status.textContent = t("queueStopped");
-    showToast({ text: mensaje });
+export type EstadoIcono = "reposo" | "ejecutando" | "pausa_humana" | "completado";
+
+/** Traduce la fase de la cola al estado visual del icono radar. */
+export function estadoIconoDesdeFase(fase: FaseCola): EstadoIcono {
+    switch (fase) {
+        case "iniciando":
+        case "revisando":
+        case "inscribiendo":
+        case "ejecutando":
+            return "ejecutando";
+        case "pausa_humana":
+            return "pausa_humana";
+        case "completado":
+            return "completado";
+        default:
+            return "reposo";
+    }
 }
 
-function btn(label: string, handler: () => void) {
-    const node = document.createElement("button");
-    node.type = "button";
-    node.textContent = label;
-    node.title = label;
-    node.setAttribute("aria-label", label);
-    node.addEventListener("click", handler);
-    return node;
+export interface VideoLike {
+    isConnected: boolean;
+    paused: boolean;
+    ended: boolean;
+    currentTime: number;
+    duration: number;
+    controls?: boolean;
+    currentSrc?: string;
+    src?: string;
+    play(): Promise<unknown>;
+    pause(): void;
+    closest?(selector: string): unknown;
+    addEventListener(type: string, listener: EventListener): void;
+    removeEventListener(type: string, listener: EventListener): void;
 }
 
-function avanzar(s: Sesion, inicial = false) {
-    if (sesion !== s) return;
-    limpiar(s);
-    if (seguimiento.pausado() || (!inicial && !pagina())) {
-        aviso(s, t("queuePaused"));
-        return;
+export interface DepsOrquestador {
+    leerQuests(): QuestInfo[];
+    abrirMision(
+        q: QuestInfo,
+        nombres: readonly string[],
+        reproducir: boolean,
+        resultado: (abierto: boolean, motivo?: MotivoAcceso, error?: ErrorCola) => void,
+        navegar: boolean,
+        permitirSinFoco: boolean
+    ): void;
+    aceptarMision(
+        q: QuestInfo,
+        nombres: readonly string[],
+        resultado: (aceptado: boolean, motivo?: MotivoAcceso, error?: ErrorCola) => void,
+        navegar: boolean,
+        permitirSinFoco: boolean
+    ): void;
+    cancelarAccesoMision(): void;
+    cerrarVideoTerminado(video: VideoLike): void;
+    videosOficialesVisibles(): VideoLike[];
+    showToast(text: string): void;
+    t(key: StringKey, vars?: Record<string, string | number>): string;
+    obtenerPerfil(): PerfilRitmo;
+    obtenerAutoInscribir(): boolean;
+    seguimientoPausado(): boolean;
+    visible(): boolean;
+    enPagina(): boolean;
+    crearRitmo?(perfil: PerfilRitmo): ControladorRitmo;
+    sondeoMs?: number;
+    sondeoConfirmarMs?: number;
+    maxIntentosReproductor?: number;
+    maxIntentosConfirmacion?: number;
+    maxIntentosInscripcion?: number;
+}
+
+export interface OrquestadorCola {
+    iniciar(unica?: string): Promise<void>;
+    detener(pausarVideo?: boolean): void;
+    omitir(id: string): boolean;
+    limpiarOmitidas(): void;
+    activa(): boolean;
+    estado(): EstadoCola;
+    suscribir(cb: (estado: EstadoCola) => void): () => void;
+}
+
+function esRateLimit(motivo?: MotivoAcceso, error?: ErrorCola): boolean {
+    return motivo === "rate_limit" || error?.status === 429 || error?.retryAfter != null || error?.retryAfterMs != null;
+}
+
+function esTransitorio(motivo?: MotivoAcceso, error?: ErrorCola): boolean {
+    if (error?.retryable === true) return true;
+    if (motivo === "network" || motivo === "blocked") return true;
+    const status = error?.status;
+    return status != null && status >= 500 && status < 600;
+}
+
+function retryAfterDesdeError(error?: ErrorCola): number | undefined {
+    if (error?.retryAfterMs != null && Number.isFinite(error.retryAfterMs)) {
+        return Math.max(0, error.retryAfterMs);
     }
-    if (!visible()) {
-        s.title.textContent = t("queueWaitVisible");
-        s.pauseButton.disabled = true;
-        s.timer = setTimeout(() => avanzar(s, inicial), 1500);
-        return;
-    }
-    if (s.terminado) {
-        cerrarVideoTerminado(s.terminado);
-        s.terminado = undefined;
-    }
-    const quests = leer();
-    const activas = new Map(colaVideos(quests).map(q => [q.id, q]));
-    let q: QuestInfo | undefined;
-    while (s.index < s.ids.length && !(q = activas.get(s.ids[s.index]))) s.index++;
-    if (!q) {
-        aviso(s, t("queueFinished"));
-        return;
-    }
-    const existentes = videosOficialesVisibles();
-    // Una misión reproducida previamente solo se adopta si su fuente coincide
-    // con el asset de una misión de la cola. Nunca se atribuye uno ajeno.
-    const coincidencias = existentes.flatMap(video => {
-        const ids = s.ids.slice(s.index).filter(id => mismaFuenteVideo(video.currentSrc || video.src, activas.get(id)?.videoUrl));
-        return ids.length === 1 ? [{ video, id: ids[0] }] : [];
-    });
-    if (coincidencias.length === 1) {
-        const { video, id } = coincidencias[0];
-        const i = s.ids.indexOf(id);
-        [s.ids[s.index], s.ids[i]] = [s.ids[i], s.ids[s.index]];
-        s.title.textContent = `${s.index + 1}/${s.ids.length} · ${activas.get(id)?.name ?? q.name}`;
-        observar(s, video);
-        return;
-    }
-    // Un diálogo de vídeo o reproductor interactivo ya abierto se respeta.
-    // Los fondos de la página no bloquean la cola.
-    if (existentes.some(v => v.controls || v.closest("[role=dialog],dialog"))) {
-        s.title.textContent = t("queueWaitVideo");
-        s.pauseButton.disabled = true;
-        s.timer = setTimeout(() => avanzar(s, inicial), 1000);
-        return;
-    }
-    s.title.textContent = `${s.index + 1}/${s.ids.length} · ${q.name}`;
-    if (s.status) s.status.textContent = t("queueOpening");
-    s.pauseButton.disabled = true;
-    const prev = new Map(existentes.map(v => [v, v.currentSrc || v.src]));
-    const destino = q.videoUrl;
-    abrirMision(q, quests.map(x => x.name), true, (abierto, motivo) => {
-        if (sesion !== s) return;
-        if (!abierto) {
-            aviso(s, q.name + " · " + t(motivo === "card" ? "queueCardMissing" : motivo === "ambiguous" ? "queueAmbiguous" : motivo === "blocked" ? "queueBlocked" : "queueNoButton"));
+    return parseRetryAfterMs(error?.retryAfter);
+}
+
+function crearEstadoInicial(perfil: PerfilRitmo): EstadoCola {
+    return {
+        activa: false,
+        fase: "inactivo",
+        perfil,
+        indice: 0,
+        total: 0,
+        completadas: 0,
+        omitidas: [],
+        enCola: [],
+        cuentaAtrasMs: 0,
+        cuentaAtrasSeg: 0,
+        pausaTotalMs: 0
+    };
+}
+
+/**
+ * Crea el orquestador secuencial y cancelable de misiones oficiales.
+ * Permite inyectar reloj, RNG y acceso a UI para pruebas deterministas e instantáneas.
+ */
+export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
+    const observadores = new Set<(estado: EstadoCola) => void>();
+    const omitidas = new Set<string>();
+    const sondeoMs = deps.sondeoMs ?? 1000;
+    const sondeoConfirmarMs = deps.sondeoConfirmarMs ?? 1000;
+    const maxIntentosReproductor = deps.maxIntentosReproductor ?? 40;
+    const maxIntentosConfirmacion = deps.maxIntentosConfirmacion ?? 30;
+    const maxIntentosInscripcion = deps.maxIntentosInscripcion ?? 10;
+    const crearRitmo = deps.crearRitmo ?? ((perfil: PerfilRitmo) => crearControladorRitmo({ perfil }));
+
+    let estadoActual: EstadoCola = crearEstadoInicial(normalizarPerfilRitmo(deps.obtenerPerfil()));
+    let runToken = 0;
+    let runAbort: AbortController | undefined;
+    let questAbort: AbortController | undefined;
+    let videoActual: VideoLike | undefined;
+    let videoTerminado: VideoLike | undefined;
+    const videosOmitidos = new WeakSet<VideoLike>();
+    let questEnCursoId: string | undefined;
+
+    const emitir = (parcial: Partial<EstadoCola>) => {
+        const cuentaAtrasMs = parcial.cuentaAtrasMs ?? estadoActual.cuentaAtrasMs;
+        estadoActual = {
+            ...estadoActual,
+            ...parcial,
+            omitidas: [...omitidas],
+            cuentaAtrasMs,
+            cuentaAtrasSeg: Math.max(0, Math.round(cuentaAtrasMs / 100) / 10)
+        };
+        const copia = { ...estadoActual, omitidas: [...estadoActual.omitidas], enCola: [...estadoActual.enCola] };
+        for (const fn of observadores) fn(copia);
+    };
+
+    const activoRun = (token: number, signal: AbortSignal) => token === runToken && !signal.aborted;
+
+    const pausaActiva = (
+        token: number,
+        ritmo: ControladorRitmo,
+        fase: FaseCola,
+        pausaTipo: TipoPausaCola,
+        ms: number,
+        signal: AbortSignal,
+        mensajeKey?: StringKey
+    ) => {
+        emitir({
+            fase,
+            pausaTipo,
+            pausaTotalMs: ms,
+            cuentaAtrasMs: ms,
+            ...(mensajeKey ? { mensajeKey, mensaje: deps.t(mensajeKey) } : {})
+        });
+        return ritmo.esperar(ms, signal, (info: InfoCuentaAtras) => {
+            if (!activoRun(token, signal)) return;
+            emitir({ cuentaAtrasMs: info.restanteMs, pausaTotalMs: info.totalMs });
+        });
+    };
+
+    const ejecutarPausaTipo = (
+        token: number,
+        ritmo: ControladorRitmo,
+        fase: FaseCola,
+        tipo: "arranque" | "lectura" | "trasInscribir" | "transicion" | "descanso",
+        signal: AbortSignal,
+        mensajeKey: StringKey
+    ) => {
+        const ms = ritmo.duracion(tipo);
+        return pausaActiva(token, ritmo, fase, tipo, ms, signal, mensajeKey);
+    };
+
+    const esperarVisible = async (
+        token: number,
+        ritmo: ControladorRitmo,
+        signal: AbortSignal,
+        inicial: boolean
+    ): Promise<boolean> => {
+        while (activoRun(token, signal)) {
+            if (deps.seguimientoPausado() || (!inicial && !deps.enPagina())) {
+                return false;
+            }
+            if (deps.visible()) return true;
+            emitir({
+                fase: "pausa_humana",
+                pausaTipo: "reintento",
+                mensajeKey: "queueWaitVisible",
+                mensaje: deps.t("queueWaitVisible"),
+                cuentaAtrasMs: 0,
+                pausaTotalMs: 0
+            });
+            await ritmo.esperar(ritmo.intervaloSondeo(1500), signal);
+        }
+        return false;
+    };
+
+    const cerrarSiTerminado = () => {
+        if (videoTerminado) {
+            deps.cerrarVideoTerminado(videoTerminado);
+            videoTerminado = undefined;
+        }
+    };
+
+    const detener = (pausarVideo = true) => {
+        const estabaActiva = estadoActual.activa || !!runAbort;
+        runToken++;
+        questAbort?.abort();
+        questAbort = undefined;
+        runAbort?.abort();
+        runAbort = undefined;
+        deps.cancelarAccesoMision();
+        if (pausarVideo && videoActual && !videoActual.ended) {
+            try { videoActual.pause(); } catch { /* ignore */ }
+        }
+        videoActual = undefined;
+        questEnCursoId = undefined;
+        if (estabaActiva) {
+            emitir({
+                activa: false,
+                fase: "detenido",
+                questActivaId: undefined,
+                questActivaNombre: undefined,
+                enCola: [],
+                pausaTipo: undefined,
+                cuentaAtrasMs: 0,
+                pausaTotalMs: 0,
+                mensajeKey: "queueStopped",
+                mensaje: deps.t("queueStopped")
+            });
+        }
+    };
+
+    const finalizar = (
+        token: number,
+        fase: "completado" | "detenido",
+        mensajeKey: StringKey,
+        error?: string
+    ) => {
+        if (token !== runToken) return;
+        runToken++;
+        questAbort = undefined;
+        runAbort = undefined;
+        deps.cancelarAccesoMision();
+        videoActual = undefined;
+        questEnCursoId = undefined;
+        const mensaje = deps.t(mensajeKey);
+        emitir({
+            activa: false,
+            fase,
+            questActivaId: undefined,
+            questActivaNombre: undefined,
+            enCola: [],
+            pausaTipo: undefined,
+            cuentaAtrasMs: 0,
+            pausaTotalMs: 0,
+            mensajeKey,
+            mensaje,
+            error
+        });
+        deps.showToast(mensaje);
+    };
+
+    const invocarAceptar = (
+        q: QuestInfo,
+        nombres: readonly string[],
+        navegar: boolean,
+        signal: AbortSignal
+    ) => new Promise<{ ok: boolean; motivo?: MotivoAcceso; error?: ErrorCola }>((resolve, reject) => {
+        if (signal.aborted) {
+            reject(Object.assign(new Error("Operación cancelada"), { name: "AbortError" }));
             return;
         }
-        if (s.status) s.status.textContent = t("queueFindingPlayer");
-        let intentos = 0;
-        const detectar = () => {
-            if (sesion !== s) return;
-            if (!pagina() || seguimiento.pausado()) { aviso(s, t("queuePaused")); return; }
-            if (!visible()) {
-                s.title.textContent = t("queueWaitVisible");
-                s.timer = setTimeout(detectar, 1500);
-                return;
-            }
-            const videos = videosOficialesVisibles();
-            const exactos = videos.filter(v => mismaFuenteVideo(v.currentSrc || v.src, destino));
-            const nuevos = videos.filter(v => !prev.has(v) || prev.get(v) !== (v.currentSrc || v.src));
-            const candidates = exactos.length ? exactos : nuevos;
-            if (candidates.length === 1) {
-                observar(s, candidates[0]);
-                return;
-            }
-            if (++intentos < 40) s.timer = setTimeout(detectar, 250);
-            else aviso(s, t("queueNoPlayer"));
+        let resuelto = false;
+        const onAbort = () => {
+            if (resuelto) return;
+            resuelto = true;
+            deps.cancelarAccesoMision();
+            reject(Object.assign(new Error("Operación cancelada"), { name: "AbortError" }));
         };
-        detectar();
-    }, inicial, true);
-}
+        signal.addEventListener("abort", onAbort, { once: true });
+        deps.aceptarMision(q, nombres, (ok, motivo, error) => {
+            if (resuelto) return;
+            resuelto = true;
+            signal.removeEventListener("abort", onAbort);
+            resolve({ ok, motivo, error });
+        }, navegar, true);
+    });
 
-function observar(s: Sesion, video: HTMLVideoElement) {
-    s.video = video;
-    s.pauseButton.disabled = false;
-    const id = s.ids[s.index];
-    const estado = () => {
-        s.pauseButton.textContent = video.paused ? t("queueResume") : t("queuePause");
-        if (s.status) {
-            const q = leer().find(x => x.id === id);
-            const pos = Math.floor(video.currentTime || 0);
-            const pct = q ? `${Math.round(q.progress * 100)}%` : "—";
-            s.status.textContent = `${t(video.paused ? "queueStillPaused" : "queuePlaying")} · ${pos}s · Discord: ${pct}`;
+    const invocarAbrir = (
+        q: QuestInfo,
+        nombres: readonly string[],
+        navegar: boolean,
+        signal: AbortSignal
+    ) => new Promise<{ ok: boolean; motivo?: MotivoAcceso; error?: ErrorCola }>((resolve, reject) => {
+        if (signal.aborted) {
+            reject(Object.assign(new Error("Operación cancelada"), { name: "AbortError" }));
+            return;
+        }
+        let resuelto = false;
+        const onAbort = () => {
+            if (resuelto) return;
+            resuelto = true;
+            deps.cancelarAccesoMision();
+            reject(Object.assign(new Error("Operación cancelada"), { name: "AbortError" }));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        deps.abrirMision(q, nombres, true, (ok, motivo, error) => {
+            if (resuelto) return;
+            resuelto = true;
+            signal.removeEventListener("abort", onAbort);
+            resolve({ ok, motivo, error });
+        }, navegar, true);
+    });
+
+    const esperarReproduccionYConfirmacion = async (
+        token: number,
+        ritmo: ControladorRitmo,
+        q: QuestInfo,
+        video: VideoLike,
+        signal: AbortSignal
+    ): Promise<"completada" | "omitida" | "detenida" | "no_confirmada"> => {
+        videoActual = video;
+        emitir({
+            fase: "ejecutando",
+            questActivaId: q.id,
+            questActivaNombre: q.name,
+            pausaTipo: undefined,
+            cuentaAtrasMs: 0,
+            pausaTotalMs: 0,
+            mensajeKey: "queuePlaying",
+            mensaje: deps.t("queuePlaying")
+        });
+
+        const terminado = await new Promise<"ended" | "error" | "abort">((resolve) => {
+            if (signal.aborted) {
+                resolve("abort");
+                return;
+            }
+            let resuelto = false;
+            const vigilarAbort = new AbortController();
+            const terminar = (resultado: "ended" | "error" | "abort") => {
+                if (resuelto) return;
+                resuelto = true;
+                vigilarAbort.abort();
+                video.removeEventListener("ended", onEnded);
+                video.removeEventListener("error", onError);
+                signal.removeEventListener("abort", onAbort);
+                resolve(resultado);
+            };
+            const onEnded: EventListener = () => {
+                if (!video.ended || !Number.isFinite(video.duration) || video.currentTime < video.duration - 0.25) return;
+                terminar("ended");
+            };
+            const onError: EventListener = () => terminar("error");
+            const onAbort = () => terminar("abort");
+
+            video.addEventListener("ended", onEnded);
+            video.addEventListener("error", onError);
+            signal.addEventListener("abort", onAbort, { once: true });
+
+            if (video.paused && !video.ended) {
+                void video.play().catch(() => {
+                    if (activoRun(token, signal) && videoActual === video) {
+                        deps.showToast(deps.t("queueClickPlay"));
+                    }
+                });
+            }
+
+            // Sondeo ligero mientras se reproduce (con jitter para evitar patrones rígidos).
+            const vigilar = async () => {
+                while (!resuelto && activoRun(token, signal)) {
+                    await ritmo.esperar(ritmo.intervaloSondeo(sondeoMs), vigilarAbort.signal).catch(() => undefined);
+                    if (resuelto || !activoRun(token, signal)) return;
+                    if (!deps.enPagina() || !video.isConnected || deps.seguimientoPausado()) {
+                        terminar("abort");
+                        return;
+                    }
+                }
+            };
+            void vigilar();
+        });
+
+        videoActual = undefined;
+        if (signal.aborted) {
+            if (!video.ended) {
+                try { video.pause(); } catch { /* ignore */ }
+            }
+            return omitidas.has(q.id) ? "omitida" : "detenida";
+        }
+        if (terminado === "abort") return "detenida";
+        if (terminado === "error") return "omitida";
+
+        videoTerminado = video;
+        emitir({
+            fase: "revisando",
+            pausaTipo: undefined,
+            cuentaAtrasMs: 0,
+            pausaTotalMs: 0,
+            mensajeKey: "queueChecking",
+            mensaje: deps.t("queueChecking")
+        });
+
+        for (let intento = 0; intento < maxIntentosConfirmacion; intento++) {
+            if (!activoRun(token, signal)) return omitidas.has(q.id) ? "omitida" : "detenida";
+            if (deps.seguimientoPausado()) return "detenida";
+            const actual = deps.leerQuests().find(x => x.id === q.id);
+            if (videoConfirmado(actual)) return "completada";
+            await ritmo.esperar(ritmo.intervaloSondeo(sondeoConfirmarMs), signal);
+        }
+        return "no_confirmada";
+    };
+
+    const ejecutarConReintentos = async <T extends { ok: boolean; motivo?: MotivoAcceso; error?: ErrorCola }>(
+        token: number,
+        ritmo: ControladorRitmo,
+        accion: () => Promise<T>,
+        signal: AbortSignal
+    ): Promise<T> => {
+        const maxReintentos = ritmo.config.reintentosMax;
+        let intento = 0;
+        while (true) {
+            const res = await accion();
+            if (res.ok) return res;
+            if (!activoRun(token, signal)) return res;
+
+            if (esRateLimit(res.motivo, res.error) && intento < maxReintentos) {
+                const retryMs = retryAfterDesdeError(res.error);
+                await ritmo.pausaRateLimit(retryMs, signal, (info) => {
+                    if (!activoRun(token, signal)) return;
+                    emitir({
+                        fase: "pausa_humana",
+                        pausaTipo: "rate_limit",
+                        cuentaAtrasMs: info.restanteMs,
+                        pausaTotalMs: info.totalMs,
+                        mensajeKey: "phaseRateLimit",
+                        mensaje: deps.t("phaseRateLimit")
+                    });
+                });
+                intento++;
+                continue;
+            }
+
+            if (esTransitorio(res.motivo, res.error) && intento < maxReintentos) {
+                await ritmo.pausaReintento(intento, signal, (info) => {
+                    if (!activoRun(token, signal)) return;
+                    emitir({
+                        fase: "pausa_humana",
+                        pausaTipo: "reintento",
+                        cuentaAtrasMs: info.restanteMs,
+                        pausaTotalMs: info.totalMs,
+                        mensajeKey: "phaseRetrying",
+                        mensaje: deps.t("phaseRetrying")
+                    });
+                });
+                intento++;
+                continue;
+            }
+
+            return res;
         }
     };
-    const fin = () => {
-        if (sesion !== s || !video.ended || !Number.isFinite(video.duration) || video.currentTime < video.duration - 0.25) return;
-        s.terminado = video;
-        limpiar(s);
-        s.pauseButton.disabled = true;
-        let intentos = 0;
-        const confirmar = () => {
-            if (sesion !== s) return;
-            if (seguimiento.pausado()) { aviso(s, t("queuePaused")); return; }
-            const q = leer().find(x => x.id === id);
-            if (videoConfirmado(q)) {
-                s.index++;
-                s.timer = setTimeout(() => avanzar(s), 600);
+
+    const esperarReproductor = async (
+        token: number,
+        ritmo: ControladorRitmo,
+        q: QuestInfo,
+        prev: Map<VideoLike, string>,
+        signal: AbortSignal
+    ): Promise<VideoLike | undefined> => {
+        for (let intento = 0; intento < maxIntentosReproductor; intento++) {
+            if (!activoRun(token, signal)) return undefined;
+            if (!(await esperarVisible(token, ritmo, signal, false))) return undefined;
+            const videos = deps.videosOficialesVisibles().filter(v => !videosOmitidos.has(v));
+            const exactos = videos.filter(v => mismaFuenteVideo(v.currentSrc || v.src, q.videoUrl));
+            const nuevos = videos.filter(v => !prev.has(v) || prev.get(v) !== (v.currentSrc || v.src));
+            const candidatos = exactos.length ? exactos : nuevos;
+            if (candidatos.length === 1) return candidatos[0];
+            await ritmo.esperar(ritmo.intervaloSondeo(250), signal);
+        }
+        return undefined;
+    };
+
+    const esperarInscripcion = async (
+        token: number,
+        ritmo: ControladorRitmo,
+        id: string,
+        signal: AbortSignal
+    ): Promise<QuestInfo | undefined> => {
+        for (let intento = 0; intento < maxIntentosInscripcion; intento++) {
+            if (!activoRun(token, signal)) return undefined;
+            const encontrada = deps.leerQuests().find(x => x.id === id);
+            if (encontrada && encontrada.status === "inProgress") return encontrada;
+            await ritmo.esperar(ritmo.intervaloSondeo(500), signal);
+        }
+        return undefined;
+    };
+
+    const iniciar = async (unica?: string): Promise<void> => {
+        if (runAbort) {
+            deps.showToast(deps.t("videoAlreadyPlaying"));
+            return;
+        }
+        if (deps.seguimientoPausado()) {
+            deps.showToast(deps.t("queuePaused"));
+            return;
+        }
+
+        const perfil = normalizarPerfilRitmo(deps.obtenerPerfil());
+        const autoInscribir = deps.obtenerAutoInscribir();
+        const inicialLista = colaElegibles(deps.leerQuests(), {
+            incluirDisponibles: autoInscribir,
+            omitidas
+        }).filter(q => !unica || q.id === unica);
+
+        if (!inicialLista.length) {
+            deps.showToast(deps.t("queueEmpty"));
+            return;
+        }
+
+        const token = ++runToken;
+        const controller = new AbortController();
+        runAbort = controller;
+        const signal = controller.signal;
+        const ritmo = crearRitmo(perfil);
+        const ids = inicialLista.map(q => q.id);
+        let completadas = 0;
+        let proximoDescanso = ritmo.proximoDescansoTras(0);
+        let huboNoConfirmada = false;
+
+        emitir({
+            activa: true,
+            fase: "iniciando",
+            perfil,
+            indice: 0,
+            total: ids.length,
+            completadas: 0,
+            enCola: [...ids],
+            questActivaId: ids[0],
+            questActivaNombre: inicialLista[0].name,
+            pausaTipo: "arranque",
+            cuentaAtrasMs: 0,
+            pausaTotalMs: 0,
+            mensajeKey: "phaseStarting",
+            mensaje: deps.t("phaseStarting"),
+            error: undefined
+        });
+
+        try {
+            await ejecutarPausaTipo(token, ritmo, "iniciando", "arranque", signal, "phaseStarting");
+
+            let primeraIteracion = true;
+            for (let idx = 0; idx < ids.length; idx++) {
+                if (!activoRun(token, signal)) return;
+                if (deps.seguimientoPausado() || (!primeraIteracion && !deps.enPagina())) {
+                    finalizar(token, "detenido", "queuePaused");
+                    return;
+                }
+                const targetId = ids[idx];
+                if (omitidas.has(targetId)) continue;
+
+                const visible = await esperarVisible(token, ritmo, signal, primeraIteracion);
+                if (!visible || !activoRun(token, signal)) {
+                    if (activoRun(token, signal)) finalizar(token, "detenido", "queuePaused");
+                    return;
+                }
+
+                cerrarSiTerminado();
+
+                const todas = deps.leerQuests();
+                const elegibles = new Map(
+                    colaElegibles(todas, { incluirDisponibles: autoInscribir, omitidas }).map(q => [q.id, q])
+                );
+                let q = elegibles.get(targetId);
+                if (!q) continue;
+
+                const restantes = ids.slice(idx + 1).filter(id => !omitidas.has(id) && elegibles.has(id));
+                let idActual = q.id;
+                questEnCursoId = idActual;
+                const qController = new AbortController();
+                questAbort = qController;
+                const onRunAbort = () => qController.abort();
+                signal.addEventListener("abort", onRunAbort, { once: true });
+
+                try {
+                    emitir({
+                        fase: "revisando",
+                        indice: idx + 1,
+                        total: ids.length,
+                        completadas,
+                        questActivaId: q.id,
+                        questActivaNombre: q.name,
+                        enCola: restantes,
+                        pausaTipo: undefined,
+                        cuentaAtrasMs: 0,
+                        pausaTotalMs: 0,
+                        mensajeKey: "phaseReviewing",
+                        mensaje: deps.t("phaseReviewing")
+                    });
+
+                    // Si aún no está inscrita y auto-inscribir está activo, hacemos una pausa de lectura y pulsamos el botón oficial.
+                    if (q.status === "available") {
+                        if (!autoInscribir) continue;
+                        await ejecutarPausaTipo(token, ritmo, "revisando", "lectura", qController.signal, "phaseReviewing");
+                        if (!activoRun(token, qController.signal)) {
+                            if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            return;
+                        }
+                        emitir({
+                            fase: "inscribiendo",
+                            pausaTipo: undefined,
+                            cuentaAtrasMs: 0,
+                            pausaTotalMs: 0,
+                            mensajeKey: "phaseEnrolling",
+                            mensaje: deps.t("phaseEnrolling")
+                        });
+                        const questParaAceptar = q;
+                        const resAceptar = await ejecutarConReintentos(
+                            token,
+                            ritmo,
+                            () => invocarAceptar(questParaAceptar, todas.map(x => x.name), primeraIteracion, qController.signal),
+                            qController.signal
+                        );
+                        if (!resAceptar.ok) {
+                            if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            omitidas.add(q.id);
+                            emitir({
+                                error: deps.t(
+                                    resAceptar.motivo === "card" ? "queueCardMissing"
+                                        : resAceptar.motivo === "ambiguous" ? "queueAmbiguous"
+                                            : resAceptar.motivo === "blocked" ? "queueBlocked"
+                                                : "queueNoButton"
+                                )
+                            });
+                            continue;
+                        }
+                        const inscrita = await esperarInscripcion(token, ritmo, q.id, qController.signal);
+                        if (!inscrita) {
+                            if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            omitidas.add(q.id);
+                            continue;
+                        }
+                        q = inscrita;
+                        await ejecutarPausaTipo(token, ritmo, "pausa_humana", "trasInscribir", qController.signal, "phaseHumanPause");
+                    }
+
+                    // Esperar si hay un diálogo de vídeo ajeno abierto; adoptar si coincide exactamente con una misión de la cola.
+                    let existentes = deps.videosOficialesVisibles().filter(v => !videosOmitidos.has(v));
+                    let videoAdoptado: VideoLike | undefined;
+                    const coincidencias = existentes.flatMap(video => {
+                        const matchIds = ids.slice(idx).filter(id => {
+                            const cand = elegibles.get(id);
+                            return cand && cand.status === "inProgress" && mismaFuenteVideo(video.currentSrc || video.src, cand.videoUrl);
+                        });
+                        return matchIds.length === 1 ? [{ video, id: matchIds[0] }] : [];
+                    });
+                    if (coincidencias.length === 1) {
+                        const match = coincidencias[0];
+                        if (match.id !== q.id) {
+                            const swapIdx = ids.indexOf(match.id);
+                            if (swapIdx > idx) {
+                                [ids[idx], ids[swapIdx]] = [ids[swapIdx], ids[idx]];
+                                q = elegibles.get(match.id) ?? q;
+                                idActual = q.id;
+                                questEnCursoId = idActual;
+                                emitir({
+                                    questActivaId: q.id,
+                                    questActivaNombre: q.name,
+                                    enCola: ids.slice(idx + 1).filter(id => !omitidas.has(id) && elegibles.has(id))
+                                });
+                            }
+                        }
+                        videoAdoptado = match.video;
+                    } else {
+                        while (existentes.some(v => v.controls || v.closest?.("[role=dialog],dialog"))) {
+                            emitir({
+                                fase: "pausa_humana",
+                                pausaTipo: "reintento",
+                                cuentaAtrasMs: 0,
+                                pausaTotalMs: 0,
+                                mensajeKey: "queueWaitVideo",
+                                mensaje: deps.t("queueWaitVideo")
+                            });
+                            await ritmo.esperar(ritmo.intervaloSondeo(1000), qController.signal);
+                            if (!activoRun(token, qController.signal)) break;
+                            existentes = deps.videosOficialesVisibles().filter(v => !videosOmitidos.has(v));
+                        }
+                    }
+
+                    if (!videoAdoptado) {
+                        const prev = new Map(existentes.map(v => [v, v.currentSrc || v.src || ""]));
+                        emitir({
+                            fase: "revisando",
+                            pausaTipo: undefined,
+                            cuentaAtrasMs: 0,
+                            pausaTotalMs: 0,
+                            mensajeKey: "queueOpening",
+                            mensaje: deps.t("queueOpening")
+                        });
+                        const questParaAbrir = q;
+                        const resAbrir = await ejecutarConReintentos(
+                            token,
+                            ritmo,
+                            () => invocarAbrir(questParaAbrir, todas.map(x => x.name), primeraIteracion, qController.signal),
+                            qController.signal
+                        );
+                        if (!resAbrir.ok) {
+                            if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            omitidas.add(q.id);
+                            emitir({
+                                error: deps.t(
+                                    resAbrir.motivo === "card" ? "queueCardMissing"
+                                        : resAbrir.motivo === "ambiguous" ? "queueAmbiguous"
+                                            : resAbrir.motivo === "blocked" ? "queueBlocked"
+                                                : "queueNoButton"
+                                )
+                            });
+                            continue;
+                        }
+                        emitir({
+                            fase: "revisando",
+                            mensajeKey: "queueFindingPlayer",
+                            mensaje: deps.t("queueFindingPlayer")
+                        });
+                        videoAdoptado = await esperarReproductor(token, ritmo, q, prev, qController.signal);
+                        if (!videoAdoptado) {
+                            if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            omitidas.add(q.id);
+                            emitir({ error: deps.t("queueNoPlayer") });
+                            continue;
+                        }
+                    }
+
+                    primeraIteracion = false;
+                    const resultado = await esperarReproduccionYConfirmacion(token, ritmo, q, videoAdoptado, qController.signal);
+                    if (resultado === "detenida") {
+                        finalizar(token, "detenido", "queuePaused");
+                        return;
+                    }
+                    if (resultado === "omitida") {
+                        omitidas.add(q.id);
+                        continue;
+                    }
+                    if (resultado === "no_confirmada") {
+                        huboNoConfirmada = true;
+                        omitidas.add(q.id);
+                        emitir({ error: deps.t("queueNotConfirmed") });
+                        continue;
+                    }
+
+                    completadas++;
+                    emitir({ completadas });
+
+                    // ¿Quedan más misiones en cola?
+                    const hayMas = ids.slice(idx + 1).some(id => !omitidas.has(id));
+                    if (hayMas) {
+                        if (completadas >= proximoDescanso) {
+                            proximoDescanso = ritmo.proximoDescansoTras(completadas);
+                            await ejecutarPausaTipo(token, ritmo, "pausa_humana", "descanso", signal, "phaseLongBreak");
+                        } else {
+                            await ejecutarPausaTipo(token, ritmo, "pausa_humana", "transicion", signal, "phaseHumanPause");
+                        }
+                    }
+                } catch (err) {
+                    if (esErrorAbort(err)) {
+                        if (omitidas.has(idActual) && activoRun(token, signal)) {
+                            continue;
+                        }
+                        throw err;
+                    }
+                    omitidas.add(idActual);
+                    emitir({ error: err instanceof Error ? err.message : String(err) });
+                } finally {
+                    signal.removeEventListener("abort", onRunAbort);
+                    if (questAbort === qController) questAbort = undefined;
+                    if (questEnCursoId === idActual) questEnCursoId = undefined;
+                }
+            }
+
+            if (!activoRun(token, signal)) return;
+            if (huboNoConfirmada && completadas === 0) {
+                finalizar(token, "detenido", "queueNotConfirmed");
+            } else {
+                finalizar(token, "completado", "queueFinished");
+            }
+        } catch (err) {
+            if (esErrorAbort(err)) {
+                if (token === runToken) finalizar(token, "detenido", "queueStopped");
                 return;
             }
-            if (s.status) s.status.textContent = `${t("queueChecking")} · Discord: ${q ? Math.round(q.progress * 100) + "%" : "—"}`;
-            if (++intentos < 30) s.timer = setTimeout(confirmar, 1000);
-            else aviso(s, t("queueNotConfirmed"));
-        };
-        confirmar();
+            if (token === runToken) {
+                finalizar(token, "detenido", "queueStopped", err instanceof Error ? err.message : String(err));
+            }
+        }
     };
-    const error = () => aviso(s, t("queueNoPlayer"));
-    const vigilar = () => {
-        if (sesion !== s || s.video !== video) return;
-        if (!pagina() || !video.isConnected || seguimiento.pausado()) { aviso(s, t("queuePaused")); return; }
-        estado();
-        s.timer = setTimeout(vigilar, 1000);
+
+    const omitir = (id: string): boolean => {
+        if (!id) return false;
+        omitidas.add(id);
+        emitir({
+            enCola: estadoActual.enCola.filter(x => x !== id)
+        });
+        if (questEnCursoId === id && questAbort) {
+            if (videoActual) {
+                videosOmitidos.add(videoActual);
+                if (!videoActual.ended) {
+                    try { videoActual.pause(); } catch { /* ignore */ }
+                }
+            }
+            questAbort.abort();
+        }
+        return true;
     };
-    video.addEventListener("ended", fin);
-    video.addEventListener("error", error);
-    video.addEventListener("play", estado);
-    video.addEventListener("pause", estado);
-    s.dispose = () => {
-        video.removeEventListener("ended", fin);
-        video.removeEventListener("error", error);
-        video.removeEventListener("play", estado);
-        video.removeEventListener("pause", estado);
+
+    const limpiarOmitidas = () => {
+        omitidas.clear();
+        emitir({});
     };
-    estado();
-    vigilar();
-    // Reproducción normal del vídeo oficial. Si Chromium lo bloquea,
-    // queda esperando una pulsación real; no intentamos esquivar su política.
-    if (video.paused && !video.ended) void video.play().catch(() => {
-        if (sesion === s && s.video === video) showToast({ text: t("queueClickPlay") });
-    });
+
+    return {
+        iniciar,
+        detener,
+        omitir,
+        limpiarOmitidas,
+        activa: () => estadoActual.activa,
+        estado: () => ({ ...estadoActual, omitidas: [...estadoActual.omitidas], enCola: [...estadoActual.enCola] }),
+        suscribir(cb) {
+            observadores.add(cb);
+            return () => { observadores.delete(cb); };
+        }
+    };
 }
 
-export function iniciarCola(unica?: string) {
-    if (sesion) { showToast({ text: t("videoAlreadyPlaying") }); return; }
-    if (seguimiento.pausado()) { showToast({ text: t("queuePaused") }); return; }
-    const ids = colaVideos(leer()).filter(q => !unica || q.id === unica).map(q => q.id);
-    if (!ids.length) { showToast({ text: t("queueEmpty") }); return; }
-    const view = document.createElement("div");
-    view.id = "vc-qt-videoqueue";
-    view.setAttribute("role", "region");
-    view.setAttribute("aria-label", t("queueStart"));
-    const title = document.createElement("span");
-    title.textContent = t("queueStart");
-    const pauseButton = btn(t("queuePause"), () => {
-        const video = sesion?.video;
-        if (!video) return;
-        if (!video.paused) video.pause();
-        else void video.play().catch(() => showToast({ text: t("queueClickPlay") }));
-    });
-    pauseButton.disabled = true;
-    const status = document.createElement("span");
-    status.className = "vc-qt-queue-status";
-    status.setAttribute("aria-live", "polite");
-    status.textContent = t("queueOpening");
-    view.append(title, pauseButton, btn(t("queueStop"), () => detenerCola()), status);
-    document.body.append(view);
-    sesion = { ids, index: 0, view, title, pauseButton, status };
-    avanzar(sesion, true);
+const leerStore = () => readQuestsFrom(getQuestStore() ?? getQuestStore(true));
+
+const orquestador = crearOrquestadorCola({
+    leerQuests: leerStore,
+    abrirMision: (q, nombres, reproducir, resultado, navegar, permitirSinFoco) =>
+        abrirMision(q, nombres, reproducir, resultado, navegar, permitirSinFoco),
+    aceptarMision: (q, nombres, resultado, navegar, permitirSinFoco) =>
+        aceptarMision(q, nombres, resultado, navegar, permitirSinFoco),
+    cancelarAccesoMision,
+    cerrarVideoTerminado: video => cerrarVideoTerminado(video as HTMLVideoElement),
+    videosOficialesVisibles: () => videosOficialesVisibles(),
+    showToast: text => showToast({ text }),
+    t,
+    obtenerPerfil: () => normalizarPerfilRitmo(settings.store.perfilRitmo),
+    obtenerAutoInscribir: () => settings.store.autoInscribir !== false,
+    seguimientoPausado: () => seguimiento.pausado(),
+    visible: () => document.visibilityState === "visible",
+    enPagina: () => /^\/(quest-home|quests)(?:\/|$)/.test(location.pathname)
+});
+
+export function iniciarCola(unica?: string): void {
+    void orquestador.iniciar(unica);
+}
+
+export function detenerCola(pausarVideo = true): void {
+    orquestador.detener(pausarVideo);
+}
+
+export function omitirQuest(id: string): boolean {
+    return orquestador.omitir(id);
+}
+
+export function limpiarOmitidas(): void {
+    orquestador.limpiarOmitidas();
+}
+
+export function colaActiva(): boolean {
+    return orquestador.activa();
+}
+
+export function obtenerEstadoCola(): EstadoCola {
+    return orquestador.estado();
+}
+
+export function suscribirEstadoCola(cb: (estado: EstadoCola) => void): () => void {
+    return orquestador.suscribir(cb);
 }

@@ -22,6 +22,12 @@ export const themes = [
     { label: "Lila / Lilac", value: "lilac" }
 ] as const;
 
+export const perfilesRitmo = [
+    { label: "Sigiloso", value: "sigiloso" },
+    { label: "Humano", value: "humano", default: true },
+    { label: "Rápido", value: "rapido" }
+] as const;
+
 export const settings = definePluginSettings({
     avisarActualizaciones: {
         type: OptionType.BOOLEAN,
@@ -43,6 +49,16 @@ export const settings = definePluginSettings({
         type: OptionType.SELECT,
         description: "Theme / Tema",
         options: [...themes]
+    },
+    perfilRitmo: {
+        type: OptionType.SELECT,
+        description: "Pacing profile for queue transitions / Perfil de ritmo para la cola",
+        options: [...perfilesRitmo]
+    },
+    autoInscribir: {
+        type: OptionType.BOOLEAN,
+        description: "Automatically accept eligible desktop video quests via Discord's official button / Aceptar automáticamente misiones de vídeo elegibles usando el botón oficial",
+        default: true
     },
     showChatButton: {
         type: OptionType.BOOLEAN,

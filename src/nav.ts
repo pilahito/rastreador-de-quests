@@ -11,7 +11,7 @@
 
 import { closeAllModals, NavigationRouter, SettingsRouter, showToast } from "@webpack/common";
 
-import { destinoHttps, esAccionVideo, esVideoDecorativo, idAssetMision, tituloMision, normalizar, puedeAbrirVideo, siguienteVideo, siguienteJuego, permitePip } from "./acciones";
+import { destinoHttps, esAccionAceptar, esAccionVideo, esVideoDecorativo, idAssetMision, tituloMision, normalizar, puedeAbrirVideo, siguienteVideo, siguienteJuego, permitePip } from "./acciones";
 import { t } from "./i18n";
 import type { QuestInfo } from "./quests";
 import { settings } from "./settings";
@@ -112,6 +112,102 @@ let questTimer: ReturnType<typeof setTimeout> | undefined;
 export function cancelarAccesoMision() {
     clearTimeout(questTimer);
     questTimer = undefined;
+}
+
+/**
+ * Busca la tarjeta oficial de una misión elegible y pulsa su botón oficial de
+ * aceptar/inscribir. No modifica el progreso ni envía peticiones privadas.
+ */
+export function aceptarMision(
+    q: QuestInfo,
+    nombres: readonly string[],
+    resultado?: (aceptado: boolean, motivo?: "card" | "button" | "ambiguous" | "blocked") => void,
+    navegar = true,
+    permitirSinFoco = false
+) {
+    cancelarAccesoMision();
+    if (q.status !== "available" || !puedeAbrirVideo(q)) {
+        resultado?.(false, "button");
+        return;
+    }
+    if (navegar && (!/\/(quest-home|quests)(?:\/|$)/.test(location.pathname) || !!document.querySelector(".vc-qt-root"))) {
+        openQuestsInDiscord(settings.store.questRoute || "/quest-home");
+    }
+    const nombre = tituloMision(q.name);
+    const alias = new Set([nombre]);
+    const juego = tituloMision(q.game ?? "");
+    if (juego && juego !== "?" && !nombres.some(n => tituloMision(n) === juego && tituloMision(n) !== nombre)) alias.add(juego);
+    const coincide = (n: Element) => [n.textContent, n.getAttribute("aria-label"), n.getAttribute("title")]
+        .some(v => v != null && alias.has(tituloMision(v)));
+    const otros = new Set(nombres.map(tituloMision).filter(n => !alias.has(n)));
+    let motivo: "card" | "button" | "ambiguous" | "blocked" = "card";
+    let intentos = 0;
+    const visible = (n: HTMLElement) => {
+        if (!n.getClientRects().length || n.closest("#vc-qt-questpage,.vc-qt-root,[aria-hidden=true]")) return false;
+        const css = getComputedStyle(n);
+        return css.visibility !== "hidden" && css.display !== "none";
+    };
+    const terminar = (ok: boolean) => {
+        cancelarAccesoMision();
+        if (resultado) resultado(ok, ok ? undefined : motivo);
+    };
+    const buscar = () => {
+        if (!/\/(quest-home|quests)(?:\/|$)/.test(location.pathname)) {
+            if (++intentos < 20) questTimer = setTimeout(buscar, 400);
+            else terminar(false);
+            return;
+        }
+        const ids = (n: Element): string[] => {
+            const values = [n.getAttribute("src"), n.getAttribute("poster"), n.getAttribute("data-src")];
+            for (const match of (n.getAttribute("style") ?? "").matchAll(/url\(["']?([^"')]+)["']?\)/g)) values.push(match[1]);
+            const direct = n.getAttribute("data-quest-id");
+            return [...values.map(v => idAssetMision(v ?? undefined)).filter((v): v is string => !!v),
+                ...(direct && /^\d+$/.test(direct) ? [direct] : [])];
+        };
+        const assetSelector = "img,video,source,[data-quest-id],[style*='quests/']";
+        const anchors = Array.from(document.querySelectorAll<HTMLElement>(assetSelector))
+            .filter(n => visible(n) && ids(n).includes(q.id));
+        const textos = Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,[role=heading],span,div,[aria-label],[title]"))
+            .filter(n => visible(n) && coincide(n) && !Array.from(n.children).some(coincide));
+        const puntos = anchors.length ? anchors : textos;
+        motivo = puntos.length ? "button" : "card";
+        const candidatos = new Set<HTMLElement>();
+        for (const titulo of puntos) {
+            let zona: HTMLElement | null = titulo;
+            for (let i = 0; zona && i < 10; i++, zona = zona.parentElement) {
+                if (zona === document.body || zona.tagName === "MAIN") break;
+                const otrasIds = Array.from(zona.querySelectorAll(assetSelector)).flatMap(ids);
+                if (otrasIds.some(id => id !== q.id)) break;
+                const hojas = Array.from(zona.querySelectorAll("h1,h2,h3,h4,h5,[role=heading],span,div")).filter(n => n.children.length === 0);
+                if (hojas.some(n => otros.has(tituloMision(n.textContent ?? "")))) break;
+                const botones = Array.from(zona.querySelectorAll<HTMLElement>("button, [role=button]")).filter(n =>
+                    visible(n) && !n.matches(":disabled,[aria-disabled=true]") &&
+                    [n.getAttribute("aria-label"), n.getAttribute("title"), n.getAttribute("data-tooltip"), n.querySelector("svg title")?.textContent, n.textContent]
+                        .some(v => esAccionAceptar(v ?? "")));
+                if (botones.length) {
+                    for (const boton of botones) candidatos.add(boton);
+                    break;
+                }
+            }
+        }
+        if (candidatos.size > 1) motivo = "ambiguous";
+        if (candidatos.size === 1) motivo = "blocked";
+        if (candidatos.size === 1 && document.visibilityState === "visible" && (permitirSinFoco || document.hasFocus())) {
+            const boton = [...candidatos][0];
+            boton.scrollIntoView({ block: "center" });
+            const r = boton.getBoundingClientRect();
+            const top = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+                .find(n => !n.closest("#vc-qt-questpage"));
+            if (top && boton.contains(top)) {
+                boton.click();
+                terminar(true);
+                return;
+            }
+        }
+        if (++intentos < 20) questTimer = setTimeout(buscar, 400);
+        else terminar(false);
+    };
+    questTimer = setTimeout(buscar, 250);
 }
 
 /** Abre la tarjeta elegida y, únicamente a petición del usuario, su control oficial de vídeo. */
