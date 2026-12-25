@@ -29,7 +29,14 @@ registerHooks({
             return { format: "module", source: "export const getQuestStore = () => ({});", shortCircuit: true };
         }
         if (url === "mock:./settings") {
-            return { format: "module", source: "export const settings = { store: { perfilRitmo: 'humano', autoInscribir: true } };", shortCircuit: true };
+            return {
+                format: "module",
+                source: `export const settings = {
+                    get store() { throw new Error("Cannot access settings before plugin is initialized"); },
+                    get plain() { throw new Error("Cannot access settings before plugin is initialized"); }
+                };`,
+                shortCircuit: true
+            };
         }
         return { format: "module", source: "export default {};", shortCircuit: true };
     }
@@ -361,6 +368,30 @@ test("seleccionar una sola misión no abre las demás", async () => {
     f.video().end(true);
     await promesa;
     assert.equal(f.orq.estado().completadas, 1);
+});
+
+test("crearOrquestadorCola no lee obtenerPerfil antes de iniciar (compatible con Vencord)", () => {
+    let llamadasPerfil = 0;
+    const orq = crearOrquestadorCola({
+        leerQuests: () => [],
+        abrirMision: () => {},
+        aceptarMision: () => {},
+        cancelarAccesoMision: () => {},
+        cerrarVideoTerminado: () => {},
+        videosOficialesVisibles: () => [],
+        showToast: () => {},
+        t: key => key,
+        obtenerPerfil: () => {
+            llamadasPerfil++;
+            throw new Error("Cannot access settings before plugin is initialized");
+        },
+        obtenerAutoInscribir: () => true,
+        seguimientoPausado: () => false,
+        visible: () => true,
+        enPagina: () => true
+    });
+    assert.equal(llamadasPerfil, 0);
+    assert.equal(orq.estado().perfil, "humano");
 });
 
 test("estadoIconoDesdeFase mapea correctamente los estados visuales", () => {

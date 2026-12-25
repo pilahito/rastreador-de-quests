@@ -206,7 +206,8 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
     const maxIntentosInscripcion = deps.maxIntentosInscripcion ?? 10;
     const crearRitmo = deps.crearRitmo ?? ((perfil: PerfilRitmo) => crearControladorRitmo({ perfil }));
 
-    let estadoActual: EstadoCola = crearEstadoInicial(normalizarPerfilRitmo(deps.obtenerPerfil()));
+    // No leer deps.obtenerPerfil() al evaluar el módulo: Vencord aún no ha inicializado settings.store.
+    let estadoActual: EstadoCola = crearEstadoInicial("humano");
     let runToken = 0;
     let runAbort: AbortController | undefined;
     let questAbort: AbortController | undefined;
