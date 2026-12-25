@@ -76,6 +76,7 @@ let resizeBound = false;
 let visibilityBound = false;
 let lastSignature = "";
 let mode: OverlayMode = "mini";
+let ultimaFaseCola: EstadoCola["fase"] = "inactivo";
 
 function setMode(next: OverlayMode): void {
     mode = next;
@@ -155,7 +156,10 @@ function quickControls(paused: boolean, estado: EstadoCola): HTMLElement {
         const start = iconButton(
             "▶ " + t("autoStartAll"),
             elegibles > 0 ? `${t("autoStartAll")} · ${elegibles} ${t("overlayVideosReady")}` : motivoDeshabilitado,
-            () => iniciarCola()
+            () => {
+                setMode("mini");
+                iniciarCola();
+            }
         );
         start.disabled = paused || elegibles === 0;
         quick.append(start);
@@ -617,7 +621,16 @@ function mount(): void {
         refreshDebounce = undefined;
         refresh();
     });
-    unsubscribeQueue = suscribirEstadoCola(() => {
+    unsubscribeQueue = suscribirEstadoCola((estado) => {
+        const entrandoEnReproduccion = estado.activa
+            && (estado.fase === "iniciando" || estado.fase === "ejecutando")
+            && ultimaFaseCola !== estado.fase;
+        ultimaFaseCola = estado.fase;
+        if (entrandoEnReproduccion && mode !== "mini") {
+            mode = "mini";
+            customWidth = null;
+            lastSignature = "";
+        }
         if (!document.hidden) render(lastQuests);
     });
 }
@@ -643,6 +656,7 @@ function unmount(): void {
     container?.remove();
     container = null;
     lastSignature = "";
+    ultimaFaseCola = "inactivo";
 }
 
 export function startQuestPageOverlay(): void {

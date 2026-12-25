@@ -370,6 +370,28 @@ test("seleccionar una sola misión no abre las demás", async () => {
     assert.equal(f.orq.estado().completadas, 1);
 });
 
+test("pausa externa del reproductor no omite la misión y actualiza el estado al reanudar", async () => {
+    const f = fixture([quest("a", "inProgress")]);
+    const promesa = f.orq.iniciar();
+    await f.drenarHasta(() => f.abiertas.length === 1);
+    const videoA = f.video();
+
+    videoA.pause();
+    await f.drenarHasta(() => f.orq.estado().mensajeKey === "queueStillPaused");
+    assert.equal(f.orq.estado().mensajeKey, "queueStillPaused");
+    assert.equal(f.orq.estado().activa, true);
+    assert.ok(!f.orq.estado().omitidas.includes("a"));
+
+    await videoA.play();
+    await f.drenarHasta(() => f.orq.estado().mensajeKey === "queuePlaying");
+    assert.equal(f.orq.estado().mensajeKey, "queuePlaying");
+
+    videoA.end(true);
+    await promesa;
+    assert.equal(f.orq.estado().completadas, 1);
+    assert.equal(f.orq.estado().fase, "completado");
+});
+
 test("crearOrquestadorCola no lee obtenerPerfil antes de iniciar (compatible con Vencord)", () => {
     let llamadasPerfil = 0;
     const orq = crearOrquestadorCola({

@@ -439,6 +439,8 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
                 vigilarAbort.abort();
                 video.removeEventListener("ended", onEnded);
                 video.removeEventListener("error", onError);
+                video.removeEventListener("pause", onPause);
+                video.removeEventListener("play", onPlay);
                 signal.removeEventListener("abort", onAbort);
                 resolve(resultado);
             };
@@ -446,11 +448,28 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
                 if (!video.ended || !Number.isFinite(video.duration) || video.currentTime < video.duration - 0.25) return;
                 terminar("ended");
             };
+            const onPause: EventListener = () => {
+                if (resuelto || video.ended || signal.aborted || !activoRun(token, signal)) return;
+                // Una pausa externa (p. ej. al perder foco) nunca omite ni aborta la misión.
+                emitir({
+                    mensajeKey: "queueStillPaused",
+                    mensaje: deps.t("queueStillPaused")
+                });
+            };
+            const onPlay: EventListener = () => {
+                if (resuelto || signal.aborted || !activoRun(token, signal)) return;
+                emitir({
+                    mensajeKey: "queuePlaying",
+                    mensaje: deps.t("queuePlaying")
+                });
+            };
             const onError: EventListener = () => terminar("error");
             const onAbort = () => terminar("abort");
 
             video.addEventListener("ended", onEnded);
             video.addEventListener("error", onError);
+            video.addEventListener("pause", onPause);
+            video.addEventListener("play", onPlay);
             signal.addEventListener("abort", onAbort, { once: true });
 
             if (video.paused && !video.ended) {
