@@ -9,7 +9,7 @@ import { RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, showToast, TextInput, useEffect, useMemo, useState } from "@webpack/common";
 
 import { RadarIcon } from "./RadarIcon";
-import { colaElegibles, imagenPrivada, puedeAbrirVideo } from "./acciones";
+import { estadoInicioCola, imagenPrivada, puedeAbrirVideo } from "./acciones";
 import { buscarEstable, REPOSITORIO, type ResultadoActualizacion, VERSION_RASTREADOR } from "./actualizaciones";
 import {
     detenerCola,
@@ -192,18 +192,23 @@ function ControlHeader({
     paused,
     perfil,
     onPerfil,
-    elegiblesCount
+    elegiblesCount,
+    soloOmitidas
 }: {
     estadoCola: EstadoCola;
     paused: boolean;
     perfil: PerfilRitmo;
     onPerfil(next: PerfilRitmo): void;
     elegiblesCount: number;
+    soloOmitidas: boolean;
 }) {
     const iconEstado = estadoIconoDesdeFase(estadoCola.fase);
     const pctPausa = estadoCola.pausaTotalMs > 0
         ? Math.min(100, Math.max(0, Math.round((1 - estadoCola.cuentaAtrasMs / estadoCola.pausaTotalMs) * 100)))
         : 0;
+    const motivoSinVideos = soloOmitidas
+        ? t("startDisabledAllSkipped", { n: estadoCola.omitidas.length })
+        : t("startDisabledNoVideos");
 
     return (
         <section className={`vc-qt-control-card vc-qt-control-${iconEstado}`} aria-live="polite">
@@ -222,9 +227,11 @@ function ControlHeader({
                         <div className="vc-qt-control-sub">
                             {estadoCola.error
                                 ? <span className="vc-qt-text-error">{estadoCola.error}</span>
-                                : <span>
-                                    {t(paused ? "trackingPaused" : "trackingLive")} · {elegiblesCount} {t("queueCompatible")}
-                                </span>}
+                                : elegiblesCount === 0 && !estadoCola.activa
+                                    ? <span>{motivoSinVideos}</span>
+                                    : <span>
+                                        {t(paused ? "trackingPaused" : "trackingLive")} · {elegiblesCount} {t("queueCompatible")}
+                                    </span>}
                         </div>
                     </div>
                 </div>
@@ -238,6 +245,7 @@ function ControlHeader({
                         <Button
                             variant="primary"
                             disabled={paused || elegiblesCount === 0}
+                            title={elegiblesCount === 0 ? motivoSinVideos : undefined}
                             onClick={() => iniciarCola()}
                         >
                             ▶ {t("autoStartAll")}
@@ -609,8 +617,8 @@ function QuestPanel({ modalProps }: { modalProps: RenderModalProps; }) {
     const [flotante, setFlotante] = useState(settings.store.flotanteGlobal !== false);
     const [silencio, setSilencio] = useState(!!settings.store.avisosSilenciados);
 
-    const elegiblesCount = useMemo(
-        () => colaElegibles(quests, { incluirDisponibles: autoInscribir, omitidas: estadoCola.omitidas }).length,
+    const inicioCola = useMemo(
+        () => estadoInicioCola(quests, { incluirDisponibles: autoInscribir, omitidas: estadoCola.omitidas }),
         [quests, autoInscribir, estadoCola.omitidas]
     );
 
@@ -634,7 +642,8 @@ function QuestPanel({ modalProps }: { modalProps: RenderModalProps; }) {
                     paused={paused}
                     perfil={perfil}
                     onPerfil={cambiarPerfil}
-                    elegiblesCount={elegiblesCount}
+                    elegiblesCount={inicioCola.elegibles.length}
+                    soloOmitidas={inicioCola.soloOmitidas}
                 />
 
                 <div className="vc-qt-filters vc-qt-preferences">

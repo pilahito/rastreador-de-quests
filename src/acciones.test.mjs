@@ -11,6 +11,7 @@ import {
     permitePip,
     colaVideos,
     colaElegibles,
+    estadoInicioCola,
     priorizarCola,
     esVideoDecorativo,
     mismaFuenteVideo,
@@ -137,4 +138,45 @@ test("priorizarCola y colaElegibles ordenan progreso parcial, inscritas y nuevas
     assert.deepEqual(colaElegibles([nueva, inscrita0, parcial, movil, hecha], { incluirDisponibles: false }, 100).map(q => q.id), ["parcial", "inscrita0"]);
     assert.deepEqual(colaElegibles([nueva, inscrita0, parcial, movil, hecha], { incluirDisponibles: true }, 100).map(q => q.id), ["parcial", "inscrita0", "nueva"]);
     assert.deepEqual(colaElegibles([nueva, inscrita0, parcial], { incluirDisponibles: true, omitidas: new Set(["parcial"]) }, 100).map(q => q.id), ["inscrita0", "nueva"]);
+});
+
+test("reconoce botones de vídeo con cuenta atrás dinámica en es/en/pt", () => {
+    for (const label of ["Ver 21 s", "Ver 1 min", "Ver vídeo 21 s", "Watch 30s", "Watch 1 min 15 s", "Assistir 15 s", "Continuar 12 s", "Resume 18s"]) {
+        assert.ok(esAccionVideo(label), label);
+    }
+    for (const label of ["Reclamar 21 s", "Jugar 15 min", "Ver en el móvil", "Open 30s"]) {
+        assert.ok(!esAccionVideo(label), label);
+    }
+});
+
+test("estadoInicioCola incluye vídeos al 72% y distingue cuando todo está omitido", () => {
+    const ragnarok = {
+        id: "ragnarok",
+        status: "inProgress",
+        progress: 0.72,
+        tasks: [{ category: "video", key: "WATCH_VIDEO", target: 75, value: 54 }],
+        expiresAt: 900
+    };
+    const juego = {
+        id: "juego",
+        status: "inProgress",
+        progress: 0.1,
+        tasks: [{ category: "play", key: "PLAY_ON_DESKTOP", target: 900, value: 90 }],
+        expiresAt: 900
+    };
+
+    const activo = estadoInicioCola([ragnarok, juego], { incluirDisponibles: true, omitidas: [] }, 100);
+    assert.deepEqual(activo.elegibles.map(q => q.id), ["ragnarok"]);
+    assert.equal(activo.totalCompatibles, 1);
+    assert.equal(activo.soloOmitidas, false);
+
+    const todoOmitido = estadoInicioCola([ragnarok, juego], { incluirDisponibles: true, omitidas: ["ragnarok"] }, 100);
+    assert.equal(todoOmitido.elegibles.length, 0);
+    assert.equal(todoOmitido.totalCompatibles, 1);
+    assert.equal(todoOmitido.soloOmitidas, true);
+
+    const soloJuego = estadoInicioCola([juego], { incluirDisponibles: true, omitidas: [] }, 100);
+    assert.equal(soloJuego.elegibles.length, 0);
+    assert.equal(soloJuego.totalCompatibles, 0);
+    assert.equal(soloJuego.soloOmitidas, false);
 });

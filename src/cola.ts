@@ -717,6 +717,7 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
                         );
                         if (!resAceptar.ok) {
                             if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            console.warn(`[GhostQuest] Omitida "${q.name}" (${q.id}) al aceptar:`, resAceptar.motivo ?? "desconocido", resAceptar.error ?? "");
                             omitidas.add(q.id);
                             emitir({
                                 error: deps.t(
@@ -731,6 +732,7 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
                         const inscrita = await esperarInscripcion(token, ritmo, q.id, qController.signal);
                         if (!inscrita) {
                             if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            console.warn(`[GhostQuest] Omitida "${q.name}" (${q.id}): Discord no confirmó la inscripción a tiempo`);
                             omitidas.add(q.id);
                             continue;
                         }
@@ -800,6 +802,7 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
                         );
                         if (!resAbrir.ok) {
                             if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            console.warn(`[GhostQuest] Omitida "${q.name}" (${q.id}) al abrir vídeo:`, resAbrir.motivo ?? "desconocido", resAbrir.error ?? "");
                             omitidas.add(q.id);
                             emitir({
                                 error: deps.t(
@@ -819,6 +822,7 @@ export function crearOrquestadorCola(deps: DepsOrquestador): OrquestadorCola {
                         videoAdoptado = await esperarReproductor(token, ritmo, q, prev, qController.signal);
                         if (!videoAdoptado) {
                             if (omitidas.has(q.id) && activoRun(token, signal)) continue;
+                            console.warn(`[GhostQuest] Omitida "${q.name}" (${q.id}): no apareció el reproductor oficial`);
                             omitidas.add(q.id);
                             emitir({ error: deps.t("queueNoPlayer") });
                             continue;

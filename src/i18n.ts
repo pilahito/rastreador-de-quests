@@ -190,6 +190,9 @@ const es = {
     overlayPillDone: "Hecho",
     overlayPillStop: "Detener cola",
     overlayPillStart: "Iniciar cola",
+    overlayVideosReady: "vídeos listos",
+    startDisabledNoVideos: "0 vídeos de PC pendientes (solo hay misiones de juego, consola o móvil)",
+    startDisabledAllSkipped: "Todos los vídeos compatibles están omitidos ({n}); pulsa Restaurar omitidas",
 };
 
 const en = {
@@ -376,6 +379,9 @@ const en = {
     overlayPillDone: "Done",
     overlayPillStop: "Stop queue",
     overlayPillStart: "Start queue",
+    overlayVideosReady: "videos ready",
+    startDisabledNoVideos: "0 pending PC videos (only game, console or mobile quests)",
+    startDisabledAllSkipped: "All compatible videos are skipped ({n}); click Restore skipped",
 };
 
 const pt = {
@@ -562,6 +568,9 @@ const pt = {
     overlayPillDone: "Concluído",
     overlayPillStop: "Parar fila",
     overlayPillStart: "Iniciar fila",
+    overlayVideosReady: "vídeos prontos",
+    startDisabledNoVideos: "0 vídeos de PC pendentes (apenas missões de jogo, console ou celular)",
+    startDisabledAllSkipped: "Todos os vídeos compatíveis foram ignorados ({n}); clique em Restaurar ignoradas",
 };
 
 const strings = { es, en, pt };

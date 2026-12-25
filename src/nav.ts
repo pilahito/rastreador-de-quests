@@ -142,6 +142,9 @@ export function aceptarMision(
     const otros = new Set(nombres.map(tituloMision).filter(n => !alias.has(n)));
     let motivo: "card" | "button" | "ambiguous" | "blocked" = "card";
     let intentos = 0;
+    let botonesVistos: string[] = [];
+    let puntosVistos = 0;
+    let scrolledFallback = false;
     const visible = (n: HTMLElement) => {
         if (!n.getClientRects().length || n.closest("#vc-qt-questpage,.vc-qt-root,[aria-hidden=true]")) return false;
         const css = getComputedStyle(n);
@@ -149,6 +152,17 @@ export function aceptarMision(
     };
     const terminar = (ok: boolean) => {
         cancelarAccesoMision();
+        if (!ok) {
+            logger.warn(`[GhostQuest] aceptarMision falló para "${q.name}" (${q.id})`, {
+                motivo,
+                intentos,
+                puntosVistos,
+                botonesVistos: botonesVistos.slice(0, 8),
+                ruta: location.pathname
+            });
+        } else {
+            logger.debug(`[GhostQuest] aceptarMision pulsó botón oficial para "${q.name}" (${q.id})`);
+        }
         if (resultado) resultado(ok, ok ? undefined : motivo);
     };
     const buscar = () => {
@@ -170,8 +184,14 @@ export function aceptarMision(
         const textos = Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,[role=heading],span,div,[aria-label],[title]"))
             .filter(n => visible(n) && coincide(n) && !Array.from(n.children).some(coincide));
         const puntos = anchors.length ? anchors : textos;
+        puntosVistos = puntos.length;
         motivo = puntos.length ? "button" : "card";
+        if (puntos.length && !scrolledFallback) {
+            scrolledFallback = true;
+            try { puntos[0].scrollIntoView({ block: "center" }); } catch { /* ignore */ }
+        }
         const candidatos = new Set<HTMLElement>();
+        botonesVistos = [];
         for (const titulo of puntos) {
             let zona: HTMLElement | null = titulo;
             for (let i = 0; zona && i < 10; i++, zona = zona.parentElement) {
@@ -180,8 +200,13 @@ export function aceptarMision(
                 if (otrasIds.some(id => id !== q.id)) break;
                 const hojas = Array.from(zona.querySelectorAll("h1,h2,h3,h4,h5,[role=heading],span,div")).filter(n => n.children.length === 0);
                 if (hojas.some(n => otros.has(tituloMision(n.textContent ?? "")))) break;
-                const botones = Array.from(zona.querySelectorAll<HTMLElement>("button, [role=button]")).filter(n =>
-                    visible(n) && !n.matches(":disabled,[aria-disabled=true]") &&
+                const todosBotones = Array.from(zona.querySelectorAll<HTMLElement>("button, [role=button]")).filter(visible);
+                for (const b of todosBotones) {
+                    const lbl = (b.getAttribute("aria-label") || b.textContent || "").trim();
+                    if (lbl && lbl.length <= 60 && !botonesVistos.includes(lbl)) botonesVistos.push(lbl);
+                }
+                const botones = todosBotones.filter(n =>
+                    !n.matches(":disabled,[aria-disabled=true]") &&
                     [n.getAttribute("aria-label"), n.getAttribute("title"), n.getAttribute("data-tooltip"), n.querySelector("svg title")?.textContent, n.textContent]
                         .some(v => esAccionAceptar(v ?? "")));
                 if (botones.length) {
@@ -204,7 +229,7 @@ export function aceptarMision(
                 return;
             }
         }
-        if (++intentos < 20) questTimer = setTimeout(buscar, 400);
+        if (++intentos < 25) questTimer = setTimeout(buscar, 400);
         else terminar(false);
     };
     questTimer = setTimeout(buscar, 250);
@@ -225,6 +250,9 @@ export function abrirMision(q: QuestInfo, nombres: readonly string[], reproducir
     const otros = new Set(nombres.map(tituloMision).filter(n => !alias.has(n)));
     let motivo: "card" | "button" | "ambiguous" | "blocked" = "card";
     let intentos = 0;
+    let botonesVistos: string[] = [];
+    let puntosVistos = 0;
+    let scrolledFallback = false;
     const visible = (n: HTMLElement) => {
         if (!n.getClientRects().length || n.closest("#vc-qt-questpage,#vc-qt-videoqueue,.vc-qt-root,[aria-hidden=true]")) return false;
         const css = getComputedStyle(n);
@@ -232,6 +260,18 @@ export function abrirMision(q: QuestInfo, nombres: readonly string[], reproducir
     };
     const terminar = (ok: boolean) => {
         cancelarAccesoMision();
+        if (!ok) {
+            logger.warn(`[GhostQuest] abrirMision falló para "${q.name}" (${q.id})`, {
+                motivo,
+                reproducir,
+                intentos,
+                puntosVistos,
+                botonesVistos: botonesVistos.slice(0, 8),
+                ruta: location.pathname
+            });
+        } else {
+            logger.debug(`[GhostQuest] abrirMision completado para "${q.name}" (${q.id})`, { reproducir });
+        }
         if (resultado) resultado(ok, ok ? undefined : motivo);
         else if (!ok) showToast({ text: t("questActionFallback") });
     };
@@ -254,23 +294,34 @@ export function abrirMision(q: QuestInfo, nombres: readonly string[], reproducir
         const textos = Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,[role=heading],span,div,[aria-label],[title]"))
             .filter(n => visible(n) && coincide(n) && !Array.from(n.children).some(coincide));
         const puntos = anchors.length ? anchors : textos;
+        puntosVistos = puntos.length;
         if (puntos.length && !reproducir) {
             puntos[0].scrollIntoView({ block: "center" });
             terminar(true);
             return;
         }
         motivo = puntos.length ? "button" : "card";
+        if (puntos.length && !scrolledFallback) {
+            scrolledFallback = true;
+            try { puntos[0].scrollIntoView({ block: "center" }); } catch { /* ignore */ }
+        }
         const candidatos = new Set<HTMLElement>();
+        botonesVistos = [];
         if (reproducir && puedeAbrirVideo(q)) for (const titulo of puntos) {
-            let zona = titulo;
-            for (let i = 0; zona && i < 10; i++, zona = zona.parentElement!) {
+            let zona: HTMLElement | null = titulo;
+            for (let i = 0; zona && i < 10; i++, zona = zona.parentElement) {
                 if (zona === document.body || zona.tagName === "MAIN") break;
                 const otrasIds = Array.from(zona.querySelectorAll(assetSelector)).flatMap(ids);
                 if (otrasIds.some(id => id !== q.id)) break;
                 const hojas = Array.from(zona.querySelectorAll("h1,h2,h3,h4,h5,[role=heading],span,div")).filter(n => n.children.length === 0);
                 if (hojas.some(n => otros.has(tituloMision(n.textContent ?? "")))) break;
-                const botones = Array.from(zona.querySelectorAll<HTMLElement>("button, [role=button]")).filter(n =>
-                    visible(n) && !n.matches(":disabled,[aria-disabled=true]") &&
+                const todosBotones = Array.from(zona.querySelectorAll<HTMLElement>("button, [role=button]")).filter(visible);
+                for (const b of todosBotones) {
+                    const lbl = (b.getAttribute("aria-label") || b.textContent || "").trim();
+                    if (lbl && lbl.length <= 60 && !botonesVistos.includes(lbl)) botonesVistos.push(lbl);
+                }
+                const botones = todosBotones.filter(n =>
+                    !n.matches(":disabled,[aria-disabled=true]") &&
                     [n.getAttribute("aria-label"), n.getAttribute("title"), n.getAttribute("data-tooltip"), n.querySelector("svg title")?.textContent, n.textContent]
                         .some(v => esAccionVideo(v ?? "")));
                 if (botones.length) {
@@ -295,7 +346,7 @@ export function abrirMision(q: QuestInfo, nombres: readonly string[], reproducir
                 return;
             }
         }
-        if (++intentos < 20) questTimer = setTimeout(buscar, 400);
+        if (++intentos < 25) questTimer = setTimeout(buscar, 400);
         else terminar(false);
     };
     questTimer = setTimeout(buscar, 250);

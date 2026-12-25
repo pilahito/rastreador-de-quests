@@ -28,9 +28,14 @@ export function esAccionAceptar(label: string): boolean {
     return acceptLabels.has(value);
 }
 
+const DURACION_DINAMICA_RE = /\s*[·–—-]?\s*\(?(?:\d+\s*(?:min|minutos|minutes)\s*)?(?:\d+\s*(?:s|seg|segundos|sec|seconds|min|minutos|minutes))\)?$/;
+const VERBO_VIDEO_CON_DURACION_RE = /^(?:ver|reproducir|continuar|reanudar|watch|play|continue|resume|assistir(?: ao)?|reproduzir)\s+(?:\d+\s*(?:min|minutos|minutes)\s*)?\d+\s*(?:s|seg|segundos|sec|seconds|min|minutos|minutes)$/;
+
 export function esAccionVideo(label: string): boolean {
-    const value = normalizar(label).replace(/\s*[·–—-]?\s*\(?(?:\d+\s*(?:s|seg|segundos|sec|seconds|min|minutos|minutes))\)?$/, "").trim();
+    const raw = normalizar(label);
+    const value = raw.replace(DURACION_DINAMICA_RE, "").trim();
     return videoLabels.has(value) ||
+        VERBO_VIDEO_CON_DURACION_RE.test(raw) ||
         /^(?:ver (?:el |un )?video|watch (?:the |a )?video) (?:para ganar|to earn) \d+ (?:orbs|orbes)$/.test(value);
 }
 
@@ -108,6 +113,23 @@ export function colaElegibles<T extends VideoQuest & { id: string; startsAt?: nu
         if (!unique.has(q.id)) unique.set(q.id, q);
     }
     return priorizarCola([...unique.values()]);
+}
+
+/** Calcula el estado único de habilitación de «Iniciar todo» (compartido por panel y overlay). */
+export function estadoInicioCola<T extends VideoQuest & { id: string; startsAt?: number }>(
+    quests: readonly T[],
+    opciones: OpcionesCola = {},
+    now = Date.now()
+): { elegibles: T[]; totalCompatibles: number; soloOmitidas: boolean } {
+    const elegibles = colaElegibles(quests, opciones, now);
+    const totalCompatibles = colaElegibles(quests, {
+        incluirDisponibles: opciones.incluirDisponibles
+    }, now).length;
+    return {
+        elegibles,
+        totalCompatibles,
+        soloOmitidas: elegibles.length === 0 && totalCompatibles > 0
+    };
 }
 
 // Una cola de reproducción solo incluye misiones YA aceptadas por el usuario.

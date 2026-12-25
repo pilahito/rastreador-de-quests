@@ -12,12 +12,13 @@
 
 import * as DataStore from "@api/DataStore";
 
-import { colaElegibles, siguienteJuego, siguienteVideo } from "./acciones";
+import { estadoInicioCola, siguienteJuego, siguienteVideo } from "./acciones";
 import {
     detenerCola,
     estadoIconoDesdeFase,
     type EstadoCola,
     iniciarCola,
+    limpiarOmitidas,
     obtenerEstadoCola,
     suscribirEstadoCola
 } from "./cola";
@@ -140,16 +141,27 @@ function textoPildora(estado: EstadoCola, quests: QuestInfo[], paused: boolean):
 
 function quickControls(paused: boolean, estado: EstadoCola): HTMLElement {
     const quick = el("div", "vc-qt-quick");
-    const elegibles = colaElegibles(allQuests, {
+    const inicio = estadoInicioCola(allQuests, {
         incluirDisponibles: settings.store.autoInscribir !== false,
         omitidas: estado.omitidas
-    }).length;
+    });
+    const elegibles = inicio.elegibles.length;
     if (estado.activa) {
         quick.append(iconButton("■ " + t("autoStopAll"), t("overlayPillStop"), () => detenerCola(), "vc-qt-overlay-stop"));
     } else {
-        const start = iconButton("▶ " + t("autoStartAll"), `${t("autoStartAll")} · ${elegibles}`, () => iniciarCola());
+        const motivoDeshabilitado = inicio.soloOmitidas
+            ? t("startDisabledAllSkipped", { n: estado.omitidas.length })
+            : t("startDisabledNoVideos");
+        const start = iconButton(
+            "▶ " + t("autoStartAll"),
+            elegibles > 0 ? `${t("autoStartAll")} · ${elegibles} ${t("overlayVideosReady")}` : motivoDeshabilitado,
+            () => iniciarCola()
+        );
         start.disabled = paused || elegibles === 0;
         quick.append(start);
+    }
+    if (!estado.activa && estado.omitidas.length > 0) {
+        quick.append(iconButton(`↺ (${estado.omitidas.length})`, t("restoreSkipped"), () => limpiarOmitidas()));
     }
     const next = iconButton("▶ " + t("nextVideo"), t("nextVideo"), () => abrirSiguienteVideo(readQuestsFrom(getQuestStore(true))));
     next.disabled = paused || !siguienteVideo(allQuests);
@@ -208,11 +220,17 @@ function buildPill(quests: QuestInfo[], estado: EstadoCola): HTMLElement {
     if (estado.activa) {
         actions.append(iconButton("■", t("overlayPillStop"), () => detenerCola(), "vc-qt-overlay-stop"));
     } else {
-        const start = iconButton("▶", t("overlayPillStart"), () => iniciarCola());
-        const elegibles = colaElegibles(allQuests, {
+        const inicio = estadoInicioCola(allQuests, {
             incluirDisponibles: settings.store.autoInscribir !== false,
             omitidas: estado.omitidas
-        }).length;
+        });
+        const elegibles = inicio.elegibles.length;
+        const startTitle = elegibles > 0
+            ? `${t("overlayPillStart")} · ${elegibles} ${t("overlayVideosReady")}`
+            : inicio.soloOmitidas
+                ? t("startDisabledAllSkipped", { n: estado.omitidas.length })
+                : t("startDisabledNoVideos");
+        const start = iconButton("▶", startTitle, () => iniciarCola());
         start.disabled = paused || elegibles === 0;
         actions.append(start);
     }
@@ -253,7 +271,11 @@ function buildHeader(quests: QuestInfo[], estado: EstadoCola): HTMLElement {
             : t(paused ? "trackingPaused" : "trackingLive");
     wrap.append(el("div", "vc-qt-overlay-summary vc-qt-tabular", estadoTexto));
     wrap.append(quickControls(paused, estado));
-    wrap.append(el("div", "vc-qt-overlay-summary vc-qt-tabular", `${inProgress} ${t("summaryInProgress")} · ${claimable} ${t("summaryClaimable")}`));
+    const inicio = estadoInicioCola(allQuests, {
+        incluirDisponibles: settings.store.autoInscribir !== false,
+        omitidas: estado.omitidas
+    });
+    wrap.append(el("div", "vc-qt-overlay-summary vc-qt-tabular", `${inicio.elegibles.length} ${t("overlayVideosReady")} · ${inProgress} ${t("summaryInProgress")} · ${claimable} ${t("summaryClaimable")}`));
     return wrap;
 }
 
