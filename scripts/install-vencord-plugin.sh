@@ -10,7 +10,7 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/install-vencord-plugin.sh [--vencord-dir PATH] [--plugin-dir NAME] [--build]
 
-Copies the quest tracker source files into a Vencord source tree and optionally builds/injects it.
+Copies the GhostQuest source files into a Vencord source tree and optionally builds/injects it.
 
 Options:
   --vencord-dir PATH   Path to the Vencord source checkout. Default: ../Vencord
@@ -58,7 +58,7 @@ mkdir -p "$DEST_DIR"
 cp -R "$ROOT_DIR/src/." "$DEST_DIR/"
 
 cat <<EOF
-Rastreador de Quests (QuestTracker) copiado a / copied to:
+GhostQuest copiado a / copied to:
   $DEST_DIR
 
 Importante / Important:

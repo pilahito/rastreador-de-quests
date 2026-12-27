@@ -1,4 +1,4 @@
-# Hoja de ruta — Rastreador de Quests (Vencord)
+# Hoja de ruta — GhostQuest (Vencord)
 
 Plugin de Vencord para **ver** las Discord Quests y, **solo si tú lo activas**, completarlas por ti.
 El rastreador es de solo lectura y no envía nada; el modo automático es opcional, viene apagado,

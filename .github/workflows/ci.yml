@@ -1,63 +1,44 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
-  pruebas:
-    name: Pruebas de lógica pura
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Ejecutar pruebas
-        run: node --test tests/auto.test.mjs
-
   build:
-    name: Compila dentro de Vencord
+    name: Pruebas y compilación Vencord
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
-      - name: Activar pnpm
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 10
-
-      - name: Clonar Vencord
-        run: git clone --depth 1 https://github.com/Vendicated/Vencord.git vencord
-
-      - name: Copiar el plugin
+      - name: Clonar Vencord compatible
+        run: |
+          git init vencord
+          git -C vencord remote add origin https://github.com/Vendicated/Vencord.git
+          git -C vencord fetch --depth 1 origin d2ca11f59747f1c4fb7c10a3fee62c2ef40186f2
+          git -C vencord checkout --detach FETCH_HEAD
+      - name: Copiar plugin
         run: |
           mkdir -p vencord/src/userplugins/questTracker
           cp -R src/. vencord/src/userplugins/questTracker/
-
-      - name: Instalar dependencias de Vencord
+      - name: Instalar dependencias
         working-directory: vencord
         run: pnpm install --frozen-lockfile
-
+      - name: Pruebas
+        working-directory: vencord
+        run: node --test src/userplugins/questTracker/*.test.mjs
       - name: Comprobar tipos
         working-directory: vencord
-        # Vencord renombró el script `testTsc` a `test:ts`; tsc directo evita depender del nombre.
         run: pnpm exec tsc --noEmit
-
       - name: Compilar
         working-directory: vencord
-        run: pnpm build
-
+        run: pnpm build --dev
   instalador-rust:
     name: Pruebas del instalador Rust
     strategy:

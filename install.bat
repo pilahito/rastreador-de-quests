@@ -1,5 +1,5 @@
 @echo off
-REM Rastreador de Quests - instalador de un clic para Windows / one-click installer
+REM GhostQuest - instalador de un clic para Windows / one-click installer
 REM Doble clic aqui. Hace todo: herramientas, Vencord, compilar, inyectar y reiniciar Discord.
 REM Double-click here. It does everything: tools, Vencord, build, inject and restart Discord.
 REM Opciones avanzadas / advanced options: install.bat -VencordDir D:\Vencord -NoBuild

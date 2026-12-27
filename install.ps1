@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    Instalador y actualizador en un clic del Rastreador de Quests para Vencord (Windows).
+    Instalador y actualizador en un clic de GhostQuest para Vencord (Windows).
 
 .DESCRIPTION
     Descarga la última release del repositorio, la descomprime en una carpeta temporal y
@@ -43,7 +43,7 @@ function Fail($msg) {
 }
 
 Write-Host ""
-Write-Host "  Rastreador de Quests - instalador/actualizador en un clic" -ForegroundColor Magenta
+Write-Host "  GhostQuest - instalador/actualizador en un clic" -ForegroundColor Magenta
 Write-Host "  One-click installer/updater" -ForegroundColor DarkGray
 Write-Host ""
 
@@ -111,7 +111,7 @@ try {
 
 Write-Host ""
 if ($code -eq 0) {
-    Write-Host "  Listo. Rastreador de Quests instalado/actualizado. / Done." -ForegroundColor Green
+    Write-Host "  Listo. GhostQuest instalado/actualizado. / Done." -ForegroundColor Green
 } else {
     Write-Host "  El instalador terminó con errores (código $code). Revisa el mensaje de arriba." -ForegroundColor Red
 }

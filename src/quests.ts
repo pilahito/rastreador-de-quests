@@ -112,8 +112,10 @@ function readTasks(q: any): { tasks: QuestTask[]; joinOperator: string; } {
 
     for (const [key, task] of Object.entries<any>(rawTasks)) {
         if (!task) continue;
-        const target = Number(task.target ?? task.targetSeconds ?? 0) || 0;
-        let value = Number(progress?.[key]?.value ?? 0) || 0;
+        const target = Number(task.target ?? task.targetSeconds ?? task.target_seconds ?? 0) || 0;
+        const reading = progress instanceof Map ? progress.get(key) : progress?.[key];
+        const rawValue = typeof reading === "number" ? reading : reading?.value ?? reading?.seconds ?? 0;
+        let value = Number.isFinite(Number(rawValue)) ? Math.max(0, Number(rawValue)) : 0;
 
         // Legacy stream progress field / campo antiguo de progreso de stream
         if (value === 0 && categoryOf(key) === "stream") {

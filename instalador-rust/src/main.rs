@@ -11,23 +11,31 @@ macro_rules! sources {
     };
 }
 const FILES: &[(&str, &[u8])] = sources![
-    "AutoConsent.tsx",
+    "LICENSE",
     "QuestOverlay.ts",
     "QuestPanel.tsx",
-    "auto/bridge.ts",
-    "auto/engine.ts",
-    "auto/gameSpoof.ts",
-    "auto/pipVideo.ts",
-    "auto/presence.ts",
-    "auto/pure.ts",
-    "auto/questApi.ts",
-    "auto/streamSpoof.ts",
+    "RadarIcon.tsx",
+    "acciones.test.mjs",
+    "acciones.ts",
+    "actualizaciones.test.mjs",
+    "actualizaciones.ts",
+    "avisos.test.mjs",
+    "avisos.ts",
+    "cola.test.mjs",
+    "cola.ts",
+    "consola.test.mjs",
+    "consola.ts",
     "history.ts",
     "i18n.ts",
     "index.tsx",
     "nav.ts",
     "platform.ts",
+    "quests.test.mjs",
     "quests.ts",
+    "ritmoHumano.test.mjs",
+    "ritmoHumano.ts",
+    "seguimiento.test.mjs",
+    "seguimiento.ts",
     "settings.ts",
     "store.ts",
     "style.css",
@@ -35,7 +43,7 @@ const FILES: &[(&str, &[u8])] = sources![
 const SLOT: &str = "questTracker";
 const LOCK: &str = ".quest-tracker-install.lock";
 const HELP: &str =
-    "Uso: rastreador-instalar estado|instalar|actualizar|preparar --vencord <ruta-al-código-de-Vencord> [--compilar]";
+    "GhostQuest — Uso: rastreador-instalar estado|instalar|actualizar|preparar --vencord <ruta-al-código-de-Vencord> [--compilar]";
 
 fn error(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
