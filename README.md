@@ -1,25 +1,12 @@
 # GhostQuest — preversión 2.5.0
 
 <!-- GHOSTQUEST-AUTO-POLICY:START -->
-## Automatización bajo responsabilidad del usuario
+## Automatizacion y seguridad (bajo riesgo del usuario)
 
-**GhostQuest** permite automatizar el flujo de misiones (cola secuencial en un clic, vídeos de PC/móvil y apoyo por consola) **bajo el riesgo exclusivo del usuario**.
+**GhostQuest** permite activar en consola/flujo automatizado las opciones de **móvil (`WATCH_VIDEO_ON_MOBILE`)**, **evasión/telemetría**, **auto-reclamo** e intento experimental de **logros en actividad**, bajo responsabilidad exclusiva del usuario.
 
-> **Aviso importante:** desde agosto de 2026 Discord puede restringir o suspender el acceso a *Quests* si detecta automatización o progreso no orgánico. Cada usuario decide qué funciones activar y qué perfil utilizar bajo su propia responsabilidad.
-
-### Perfiles de ritmo mejorados (Sigilo, Humano y Rápido)
-
-| Perfil | Velocidad | Intervalo de reporte (campana) | Pausa entre misiones | Descanso humano | Uso recomendado |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sigiloso** | 1x real estricto | 7–12 s | 12–25 s | 45–90 s cada 2 misiones | Mínima huella y máximo parecido a uso orgánico |
-| **Humano** *(defecto)* | 1x real estricto | 5–9 s | 5–12 s | 20–40 s cada 3 misiones | Equilibrio entre naturalidad y fluidez diaria |
-| **Rápido** | Hasta 3x acotado | 2–4 s | 2–4 s | Sin descansos largos | Pruebas puntuales o sesiones rápidas (mayor riesgo) |
-
-### Compatibilidad por tipo de misión y cliente
-
-- **Vídeos de escritorio y móvil (`WATCH_VIDEO` / `WATCH_VIDEO_ON_MOBILE`):** compatibles en Vesktop y en Discord Desktop.
-- **Actividades (`PLAY_ACTIVITY`):** compatibles en Vesktop y en Discord Desktop.
-- **Juegos de escritorio (`PLAY_ON_DESKTOP`):** requieren el **cliente oficial de Discord Desktop** (Discord responde `HTTP 401 / 40001` a los heartbeats de juego enviados desde sesiones web o Vesktop).
+- **Límites reales:** `PLAY_ON_XBOX` y `PLAY_ON_PLAYSTATION` dependen de validación directa de servidor con Xbox Live / PSN. No se exfiltra token/OAuth ni se resuelven CAPTCHAs automáticamente.
+- **Seguridad activa:** destino restringido a HTTPS de dominios de Discord, freno automático tras **5 misiones seguidas con fallo**, restauración de foco/`RestAPI.post` al detener y sin servidores intermedios.
 <!-- GHOSTQUEST-AUTO-POLICY:END -->
 
 Plugin comunitario para **Vencord** y **Vesktop** (antes *Rastreador de Quests*). Muestra tus misiones de Discord, progreso real, historial local, avisos y una cola secuencial sobre los controles oficiales. Las recompensas las reclama siempre el usuario.
