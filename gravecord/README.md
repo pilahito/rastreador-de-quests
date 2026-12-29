@@ -1,0 +1,18 @@
+# Rastreador para Gravecord (experimental)
+
+Parche independiente para [Gravecord a2e9733](https://github.com/LoreanXavier/gravecord/tree/a2e9733bb0bd873e68beeaaa1e6752b513da9b02), bajo la licencia GPL del proyecto original. No modifica la instalación de Vesktop.
+
+En Misiones, **Ver vídeo** abre el reproductor de Gravecord para el primer vídeo de escritorio aceptado, vigente y con recurso disponible. El botón vuelve a comprobar la misión al pulsarlo y evita abrir otro reproductor si ya hay uno abierto. El contador de recompensas usa su propio plazo de canje. Cada reproducción y cada canje requieren intervención manual.
+
+## Comprobación en una copia limpia de Gravecord
+
+Con los submódulos y dependencias de compilación preparados, desde la raíz de Gravecord ejecuta lo siguiente, ajustando la ruta al parche.
+
+```bash
+git apply --check /ruta/al/rastreador/gravecord/tracker.patch &&
+git apply /ruta/al/rastreador/gravecord/tracker.patch &&
+cargo test --locked -p dc-state quests:: &&
+cargo check --locked --bin gravecord
+```
+
+Estas pruebas comprueban reglas locales y compilación. Para validar la reproducción hay que abrir una misión de vídeo de escritorio aceptada, comprobar imagen y sonido y contrastar el progreso tras volver a abrir Misiones en Discord. No se garantiza que Discord reconozca la reproducción de un cliente de terceros.

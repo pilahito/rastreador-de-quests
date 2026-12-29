@@ -1,0 +1,101 @@
+--- a/app/src/ui/quests.rs
++++ b/app/src/ui/quests.rs
+@@ -2812,6 +2812,33 @@
+                     )
+                 })
+         };
++        let now = chrono::Utc::now().timestamp_millis();
++        let pending: Vec<_> = self.quests.store.quests.iter()
++            .filter(|q| q.tracker_video_ready(now))
++            .collect();
++        let claimable = self.quests.store.quests.iter()
++            .filter(|q| q.awaits_claim() && q.is_claimable(now)).count();
++        let tracker = div().flex().items_center().gap(px(8.)).mr(px(12.))
++            .child(text(12., 16., 500., "--text-strong")
++                .child(format!("Vídeos: {} · Por reclamar: {}", pending.len(), claimable)))
++            .when_some(pending.first(), |row, quest| {
++                let id = quest.id.clone();
++                row.child(div().id("tracker-next-pc-video").cursor_pointer()
++                    .rounded(px(7.)).px(px(10.)).py(px(6.)).bg(color("--background-mod-strong"))
++                    .child(text(13., 18., 600., "--text-strong").child("▶ Ver vídeo"))
++                    .on_click(cx.listener(move |this, _, _, cx| {
++                        let now = chrono::Utc::now().timestamp_millis();
++                        if this.quests.video_modal.is_some() { return; }
++                        let Some(q) = this.quests.store.quests.iter().find(|q|
++                            q.id == id && q.tracker_video_ready(now)
++                        ).cloned() else { cx.notify(); return; };
++                        let label = if q.config.cta_button_label.is_empty() {
++                            dc_intl::t("l7E81v").to_owned()
++                        } else { q.config.cta_button_label.clone() };
++                        this.open_video_quest_modal(q.id.clone(), q.config.quest_name.clone(),
++                            q.config.game_title.clone(), label, q.config.cta_link.clone(), cx);
++                    })))
++            });
+         let balance = self.quests.currency.shown();
+         div()
+             .parity_below("quests-header", 1.)
+@@ -2848,6 +2875,7 @@
+                     )),
+             )
+             .child(div().flex_1())
++            .child(tracker)
+             .child(
+                 // `Gy` of module 533609, the pill: 32 tall, a 1px rule, 12px sides, the orb in a 20px box and the number
+                 // 2px after it. Hovered, the fill takes the stronger step.
+--- a/crates/dc-state/src/quests.rs
++++ b/crates/dc-state/src/quests.rs
+@@ -1046,6 +1046,13 @@
+         self.config.has_task(task::WATCH_VIDEO)
+     }
+ 
++    pub fn tracker_video_ready(&self, now_ms: i64) -> bool {
++        self.is_actively_enrolled(now_ms)
++            && !self.is_claimed()
++            && self.is_watch_video_desktop()
++            && self.config.video_asset_path(false).is_some_and(|path| !path.trim().is_empty())
++    }
++
+     /// `K$` of module 792620: mobile-only video quest.
+     pub fn is_watch_video_mobile_only(&self) -> bool {
+         self.config.has_task(task::WATCH_VIDEO_ON_MOBILE) && !self.is_watch_video_desktop()
+@@ -2848,6 +2855,40 @@
+     }
+ 
+     #[test]
++    fn tracker_checks_video_before_opening() {
++        let mut data = json!({
++            "id": "42",
++            "config": {
++                "config_version": 2,
++                "expires_at": "2099-01-01T00:00:00Z",
++                "task_config_v2": {"tasks": {"WATCH_VIDEO": {
++                    "type": "WATCH_VIDEO", "target": 45,
++                    "assets": {"video": {"url": "clip.mp4"}}
++                }}}
++            }
++        });
++        let ready = |v: &serde_json::Value| Quest::from_value(v).unwrap().tracker_video_ready(1800000000000);
++        assert!(!ready(&data));
++        data["user_status"] = json!({"quest_id": "42", "enrolled_at": "2026-01-01T00:00:00Z"});
++        assert!(ready(&data));
++        let mut invalid = data.clone();
++        invalid["config"]["task_config_v2"]["tasks"] = json!({"WATCH_VIDEO_ON_MOBILE": {
++            "type": "WATCH_VIDEO_ON_MOBILE", "target": 45, "assets": {"video": {"url": "mobile.mp4"}}
++        }});
++        assert!(!ready(&invalid));
++        for key in ["completed_at", "claimed_at"] {
++            let mut done = data.clone();
++            done["user_status"][key] = json!("2026-02-01T00:00:00Z");
++            assert!(!ready(&done));
++        }
++        let mut expired = data.clone();
++        expired["config"]["expires_at"] = json!("2026-01-01T00:00:00Z");
++        assert!(!ready(&expired));
++        data["config"]["task_config_v2"]["tasks"]["WATCH_VIDEO"]["assets"] = json!({});
++        assert!(!ready(&data));
++    }
++
++    #[test]
+     fn parses_dismissed_content_and_gates_quest_bar() {
+         let mut hidden = Quest::from_value(&json!({
+             "id": "q_dismissed",
