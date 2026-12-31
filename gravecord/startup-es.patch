@@ -1,0 +1,141 @@
+--- a/app/src/ui/splash.rs
++++ b/app/src/ui/splash.rs
+@@ -13,6 +13,19 @@
+ use std::sync::Arc;
+ use std::time::{Duration, Instant};
+ 
++#[path = "splash_es.rs"]
++mod es;
++
++const _: [(); TIPS.len()] = [(); es::TIPS.len()];
++
++fn spanish() -> bool {
++    dc_intl::locale().starts_with("es")
++}
++
++fn startup_text(en: &'static str, es: &'static str) -> &'static str {
++    if spanish() { es } else { en }
++}
++
+ /// `--connecting-container-fade-duration`.
+ const CONTAINER_FADE: Duration = Duration::from_millis(200);
+ /// `--connecting-content-fade-duration`.
+@@ -879,7 +892,7 @@
+             Some(_) => -20.,
+             None => -20. + 3.,
+         };
+-        let tip = TIPS[self.splash.tip];
++        let tip = if spanish() { es::TIPS[self.splash.tip] } else { TIPS[self.splash.tip] };
+         let offline_label = self.vv.notices.reconnect_at.map(|at| {
+             super::notice_bar::offline_status_text(
+                 at,
+@@ -954,7 +967,7 @@
+                             .font_weight(FontWeight(500.))
+                             .text_color(color("--text-subtle"))
+                             .text_center()
+-                            .child("Did you know"),
++                            .child(startup_text("Did you know", "¿Sabías que…?")),
+                     )
+                     .child(
+                         div()
+@@ -1019,7 +1032,7 @@
+                                     .on_click(cx.listener(|this, _, _, cx| {
+                                         this.retry_gateway_reconnect(cx);
+                                     }))
+-                                    .child("Retry now"),
++                                    .child(startup_text("Retry now", "Reintentar ahora")),
+                             )
+                     })),
+             );
+@@ -1039,7 +1052,7 @@
+                     .line_height(px(14.))
+                     .mb(px(8.))
+                     .text_color(color("--text-default"))
+-                    .child("Connection problems? Let us know!"),
++                    .child(startup_text("Connection problems? Let us know!", "¿Problemas de conexión? ¡Avísanos!")),
+             )
+             .child(
+                 div()
+@@ -1047,13 +1060,13 @@
+                     .child(problem_link(
+                         "loading-twitter",
+                         "loading_x",
+-                        "Tweet Us",
++                        startup_text("Tweet Us", "Contactar con soporte"),
+                         TWITTER_SUPPORT_URL,
+                     ))
+                     .child(div().ml(px(20.)).child(problem_link(
+                         "loading-status",
+                         "loading_status",
+-                        "Server Status",
++                        startup_text("Server Status", "Estado del servicio"),
+                         STATUS_URL,
+                     ))),
+             );
+--- /dev/null
++++ b/app/src/ui/splash_es.rs
+@@ -0,0 +1,64 @@
++//! Spanish startup tips, compiled in so the connecting screen works offline.
++use super::Seg;
++
++pub(super) const TIPS: &[&[Seg]] = &[
++    &[Seg::Text("Elige el tema claro u oscuro en los ajustes de Apariencia.")],
++    &[Seg::Text("Desactiva las animaciones con Movimiento reducido en Accesibilidad.")],
++    &[Seg::Text("Cambia la velocidad de texto a voz en Accesibilidad.")],
++    &[Seg::Text("Haz accesibles tus imágenes: añade una descripción al subirlas.")],
++    &[Seg::Text("Mejora la legibilidad de los roles de colores en Accesibilidad.")],
++    &[Seg::Text("¿No tienes ratón? Usa el modo de teclado. Pulsa "), Seg::Keys(&["tab"]), Seg::Text(" para empezar.")],
++    &[Seg::Text("Ajusta la saturación de los colores en Accesibilidad.")],
++    &[Seg::Text("Cambia de sección con "), Seg::Keys(&["f6"]), Seg::Text(" y pulsa "), Seg::Keys(&["tab"]), Seg::Text(" para empezar.")],
++    &[Seg::Text("Cambia el tamaño de letra del chat en Accesibilidad.")],
++    &[Seg::Text("¿Sin teclado? Activa el botón Enviar mensaje en Apariencia para chatear.")],
++    &[Seg::Text("Discord estuvo a punto de llamarse Bonfire, un nombre acogedor.")],
++    &[Seg::Text("Wyvern fue otro de los nombres que se barajaron para Discord.")],
++    &[Seg::Text("La aplicación esconde sorpresas que se activan al pulsar determinadas cosas.")],
++    &[Seg::Text("Discord nació como una empresa de videojuegos que creó Fates Forever para móviles.")],
++    &[Seg::Text("El cumpleaños oficial de Discord es el 13 de mayo de 2015.")],
++    &[Seg::Text("La idea de Discord Nitro surgió durante un desayuno con patatas.")],
++    &[Seg::Text("Wumpus, la mascota de Discord, nació como un personaje sin amigos :(")],
++    &[Seg::Text("Al principio Discord solo tenía tema claro. El oscuro llegó en agosto de 2015.")],
++    &[Seg::Text("En sus inicios, Discord solo funcionaba en el navegador.")],
++    &[Seg::Text("El personaje de la página de error 404 es un hámster robot llamado Nelly.")],
++    &[Seg::Text("En la página 404 puedes jugar a Snake pulsando un botón "), Seg::Strike("secreto"), Seg::Text(".")],
++    &[Seg::Text("Hay una probabilidad muy pequeña de oír un tono de llamada secreto. ¡Suerte!")],
++    &[Seg::Text("La antigua mascota de los socios era un elfo llamado Springle, que se jubiló.")],
++    &[Seg::Text("Usa el modo streamer para ocultar datos personales mientras retransmites.")],
++    &[Seg::Text("Escribe /tableflip o /unflip para dar un toque divertido a tus mensajes.")],
++    &[Seg::Text("Los caracteres @, #, ! y * ayudan a filtrar los resultados del selector rápido.")],
++    &[Seg::Text("Pulsa el nombre de un servidor en el selector de emojis para ocultar sus emojis.")],
++    &[Seg::Text("Pasa el ratón sobre un GIF y pulsa la estrella para guardarlo en favoritos.")],
++    &[Seg::Text("El rol más alto de una persona determina el color de su nombre.")],
++    &[Seg::Text("Un micrófono rojo indica que un administrador ha silenciado a esa persona.")],
++    &[Seg::Text("Silencia temporalmente un canal o servidor con el botón derecho.")],
++    &[Seg::Text("Pulsa tu avatar en la esquina inferior izquierda para establecer un estado personalizado.")],
++    &[Seg::Text("Los mensajes directos de grupo pueden tener hasta diez miembros.")],
++    &[Seg::Text("Pulsa la brújula de la lista de servidores para descubrir otros servidores.")],
++    &[Seg::Text("Arrastra un servidor sobre otro para crear una carpeta.")],
++    &[Seg::Text("Escribe /gif seguido de un tema para buscar un GIF relacionado.")],
++    &[Seg::Text("Comparte a qué estás jugando desde los ajustes de actividad de juego.")],
++    &[Seg::Text("Selecciona texto en el chat para aplicar negrita, cursiva y otros formatos.")],
++    &[Seg::Text("Haz clic derecho en el nombre del servidor para ocultar los canales silenciados.")],
++    &[Seg::Text("Personaliza la apariencia de Discord en los ajustes de usuario.")],
++    &[Seg::Text("Vincula tus redes sociales favoritas desde los ajustes de conexiones.")],
++    &[Seg::Text("Crea categorías para agrupar y organizar tus canales.")],
++    &[Seg::Text("Puedes unirte a 100 servidores, o hasta 200 con Nitro.")],
++    &[Seg::Text("Arrastra archivos a Discord para subirlos.")],
++    &[Seg::Text("Haz clic derecho en un participante de una llamada para ajustar su volumen.")],
++    &[Seg::Text("Haz clic derecho en un mensaje para fijarlo y consultarlo más tarde.")],
++    &[Seg::Text("Escribe el signo + antes de un emoji para convertirlo en una reacción.")],
++    &[Seg::Text("Usa /nick para cambiar rápidamente tu apodo en un servidor.")],
++    &[Seg::Text("Escribe / para ver los comandos de bots y los integrados.")],
++    &[Seg::Text("Rodea tus palabras con ** para escribir en "), Seg::Bold("negrita"), Seg::Text(".")],
++    &[Seg::Keys(&["ctrl", "k"]), Seg::Text(" permite buscar una conversación o canal rápidamente.")],
++    &[Seg::Keys(&["alt", "click"]), Seg::Text(" sobre un mensaje para marcarlo como no leído.")],
++    &[Seg::Keys(&["shift", "esc"]), Seg::Text(" marca todo un servidor como leído.")],
++    &[Seg::Keys(&["shift", "alt", "up"]), Seg::Text(" o "), Seg::Keys(&["down"]), Seg::Text(" permite recorrer los canales no leídos.")],
++    &[Seg::Text("Pulsa "), Seg::Keys(&["ctrl", "/"]), Seg::Text(" para ver los atajos de teclado.")],
++    &[Seg::Keys(&["shift", "enter"]), Seg::Text(" añade una línea sin enviar el mensaje.")],
++    &[Seg::Text("Mantén "), Seg::Keys(&["shift"]), Seg::Text(" al pulsar emojis para enviar varios.")],
++    &[Seg::Text("Pulsa "), Seg::Keys(&["up"]), Seg::Text(" para editar tu mensaje más reciente.")],
++    &[Seg::Text("Según las encuestas de Discord, la pizza con piña es una combinación de lo más polémica.")],
++];
