@@ -1,0 +1,285 @@
+--- a/app/src/ui/go_live.rs
++++ b/app/src/ui/go_live.rs
+@@ -50,6 +50,11 @@
+ /// Where the per-application sound choice is kept (not in the pinned client, which has none).
+ const AUDIO_STORE_KEY: &str = "GravecordStreamAudio";
+ 
++// Local strings for the Linux sharing flow, pending migration to the native catalogs.
++fn share_text(en: &'static str, es: &'static str) -> &'static str {
++    if dc_intl::locale().starts_with("es") { es } else { en }
++}
++
+ /// `getArticleURL(0x53d41ade17)` of the empty Devices tab.
+ const DEVICES_HELP: &str = "https://support.discord.com/hc/en-us/articles/360040816151";
+ 
+@@ -957,6 +962,7 @@
+     pub pick_cancel: Arc<AtomicBool>,
+     /// The chosen source's latest picture.
+     pub preview: Option<Arc<RenderImage>>,
++    preview_unavailable: bool,
+     pub scroll: gpui::ScrollHandle,
+ }
+ 
+@@ -997,6 +1003,7 @@
+             step: Step::Choose,
+             pick_cancel: Arc::new(AtomicBool::new(false)),
+             preview: None,
++            preview_unavailable: false,
+             scroll: gpui::ScrollHandle::new(),
+         }
+     }
+@@ -1038,9 +1045,9 @@
+                 .font_weight(FontWeight(500.))
+                 .text_color(color("--text-default"))
+                 .child(if window {
+-                    "Choose a window in your desktop's picker."
++                    share_text("Choose a window in your desktop's picker.", "Selecciona una ventana en el selector de tu sistema.")
+                 } else {
+-                    "Choose a screen in your desktop's picker."
++                    share_text("Choose a screen in your desktop's picker.", "Selecciona una pantalla en el selector de tu sistema.")
+                 }),
+         )
+         .into_any_element()
+@@ -1472,6 +1479,7 @@
+         let cancel = Arc::new(AtomicBool::new(false));
+         state.pick_cancel = cancel.clone();
+         state.step = Step::Picking { window };
++        state.preview_unavailable = false;
+         state.options = false;
+         let generation = state.generation;
+         let size = LISTING.with(|listing| {
+@@ -1506,7 +1514,7 @@
+                             state.step = Step::Chosen(Source {
+                                 id,
+                                 name: if window {
+-                                    "Window".to_owned()
++                                    share_text("Window", "Ventana").to_owned()
+                                 } else {
+                                     dc_intl::tr("Entire Screen").to_owned()
+                                 },
+@@ -1552,28 +1560,29 @@
+                 let image = cx
+                     .background_executor()
+                     .spawn(async move {
+-                        let picture = list_thumbnail(&id)?;
+-                        (!is_blank(&picture))
+-                            .then(|| render_image(&picture))
+-                            .flatten()
++                        // This is the explicitly authorized live source, not a discovery thumbnail.
++                        // A genuinely black screen is still a valid frame.
++                        render_image(&list_thumbnail(&id)?)
+                     })
+                     .await;
+                 let _ = this.update(cx, |root, cx| {
+-                    let Some(image) = image else {
+-                        return;
+-                    };
+                     match root
+                         .go_live
+                         .as_mut()
+                         .filter(|state| state.shows_preview(generation, id))
+                     {
+                         Some(state) => {
+-                            if let Some(old) = state.preview.replace(image) {
++                            state.preview_unavailable = image.is_none();
++                            if let Some(old) = std::mem::replace(&mut state.preview, image) {
+                                 cx.drop_image(old, None);
+                             }
+                             cx.notify();
+                         }
+-                        None => cx.drop_image(image, None),
++                        None => {
++                            if let Some(image) = image {
++                                cx.drop_image(image, None);
++                            }
++                        }
+                     }
+                 });
+                 cx.background_executor()
+@@ -1598,7 +1607,10 @@
+ 
+     /// Go Live with the source the desktop gave.
+     fn go_live_chosen_start(&mut self, cx: &mut Context<Self>) {
+-        let Some(Step::Chosen(source)) = self.go_live.as_ref().map(|state| state.step.clone())
++        // Confirm only a source for which we have received a real preview frame.
++        let Some(Step::Chosen(source)) = self.go_live.as_ref()
++            .filter(|state| state.preview.is_some() && self.call.is_some())
++            .map(|state| state.step.clone())
+         else {
+             return;
+         };
+@@ -2567,7 +2579,14 @@
+                 }
+                 cx.notify();
+             }))
+-            .child(icon("voice_view_gear", 20., "--text-strong"));
++            .when(PORTAL_PICKER && !is_game, |this| {
++                this.w_auto().px(px(12.)).gap(px(8.))
++                    .child(icon("voice_view_gear", 18., "--text-strong"))
++                    .child(share_text("Quality", "Calidad"))
++            })
++            .when(!PORTAL_PICKER || is_game, |this| {
++                this.child(icon("voice_view_gear", 20., "--text-strong"))
++            });
+         // The Devices tab's "Stream", off until a device is chosen.
+         let stream_button = (state.tab == Tab::Devices || chosen || (is_game && !choose_channel))
+             .then(|| {
+@@ -2576,7 +2595,7 @@
+                         && game.pending_channel.is_none()
+                         && self.game_stream_allowed()
+                 } else {
+-                    selected_device.is_some()
++                    selected_device.is_some() && (!chosen || state.preview.is_some())
+                 };
+                 div()
+                     .id("golive-stream")
+@@ -2753,6 +2772,7 @@
+ 
+         let modal = div()
+             .id("golive-modal")
++            .on_click(|_, _, cx| cx.stop_propagation())
+             .parity_with_border("golive-modal", 1.)
+             .occlude()
+             .relative()
+@@ -2845,24 +2865,24 @@
+                 SourceId::Display(_) => "golive_tab_screen",
+                 SourceId::Window(_) => "golive_tab_apps",
+             };
+-            let label = match id {
+-                SourceId::Display(_) => dc_intl::tr("Share entire screen"),
+-                SourceId::Window(_) => dc_intl::tr("Share a window"),
++            let (label, detail) = match id {
++                SourceId::Display(_) => (share_text("Entire screen", "Pantalla completa"), share_text("Share a monitor or desktop area", "Comparte un monitor o una zona del escritorio")),
++                SourceId::Window(_) => (share_text("Window", "Ventana"), share_text("Share only the selected app", "Comparte solo la aplicación elegida")),
+             };
+             div()
+                 .id(SharedString::from(format!("golive-portal-{glyph}")))
+-                .w(px(203.))
+-                .h(px(165.))
++                .w(px(240.))
++                .h(px(160.))
+                 .px(px(24.))
+                 .rounded(px(4.))
+                 .border_1()
+                 .border_color(color("--border-subtle"))
+-                .bg(rgba(0x000000ff))
++                .bg(color("--background-surface-high"))
+                 .flex()
+                 .flex_col()
+                 .items_center()
+                 .justify_center()
+-                .gap(px(16.))
++                .gap(px(10.))
+                 .cursor_pointer()
+                 .text_color(color("--interactive-text-default"))
+                 .hover(|style| {
+@@ -2884,23 +2904,28 @@
+                         .text_center()
+                         .child(label),
+                 )
++                .child(div().text_size(px(13.)).text_center().text_color(color("--text-muted")).child(detail))
+         });
+         div()
+             .size_full()
+             .flex()
+             .flex_col()
+             .items_center()
+-            .pt(px(48.))
+-            .gap(px(40.))
++            .pt(px(24.))
++            .gap(px(20.))
+             .child(
+                 div()
+                     .text_size(px(20.))
+                     .line_height(px(24.))
+                     .font_weight(FontWeight(600.))
+                     .text_color(color("--text-strong"))
+-                    .child(dc_intl::tr("Share a screen, window, or app")),
++                    .child(share_text("Choose what to share", "Elige qué compartir")),
+             )
+-            .child(div().flex().gap(px(16.)).children(choices))
++            .child(div().flex().flex_wrap().justify_center().gap(px(12.)).children(choices))
++            .child(div().max_w(px(520.)).text_center().text_size(px(14.)).text_color(color("--text-muted")).child(share_text(
++                "Wayland will ask for permission. Check your preview, quality and audio before going live.",
++                "Wayland solicitará permiso. Revisa la vista previa, la calidad y el audio antes de iniciar la retransmisión."
++            )))
+             .into_any_element()
+     }
+ 
+@@ -2973,8 +2998,14 @@
+                                         .object_fit(gpui::ObjectFit::Contain),
+                                 )
+                             })
+-                            .when(state.preview.is_none(), |this| {
++                            .when(state.preview.is_none() && !state.preview_unavailable, |this| {
+                                 this.child(super::login::wandering_cubes())
++                            })
++                            .when(state.preview_unavailable, |this| {
++                                this.child(div().px(px(12.)).text_center().text_size(px(14.)).text_color(rgba(0xffffffff)).child(share_text(
++                                    "No preview received. Retrying… or choose another source.",
++                                    "No se recibe imagen. Reintentando… o elige otra fuente."
++                                )))
+                             }),
+                     )
+                     .child(
+@@ -3015,9 +3046,9 @@
+                                         this.go_live_start_pick(window, cx);
+                                     }))
+                                     .child(if window {
+-                                        "Change Window"
++                                        share_text("Change Window", "Cambiar ventana")
+                                     } else {
+-                                        "Change Screen"
++                                        share_text("Change Screen", "Cambiar pantalla")
+                                     }),
+                             ),
+                     ),
+@@ -3071,9 +3102,9 @@
+         let apps = LISTING.with(|listing| listing.borrow().audio_apps.clone());
+         let description = match selection.mode {
+             screen::AudioMode::System => {
+-                "Everything playing on your computer, except gravecord. Turn off the apps you want to leave out."
++                share_text("Everything playing on your computer, except gravecord. Turn off the apps you want to leave out.", "Todo el sonido de tu equipo, excepto Gravecord. Desactiva las aplicaciones que no quieras compartir.")
+             }
+-            screen::AudioMode::Only => "Only the apps you turn on are heard.",
++            screen::AudioMode::Only => share_text("Only the apps you turn on are heard.", "Solo se escucharán las aplicaciones que actives."),
+         };
+         let row = |index: usize, app: AudioApp, cx: &mut Context<Root>| {
+             let AudioApp {
+@@ -3169,15 +3200,15 @@
+             index += 1;
+         }
+         if !before.is_empty() {
+-            row_list.push(group("Heard Before"));
++            row_list.push(group(share_text("Heard Before", "Reproducidas anteriormente")));
+         }
+         for app in before {
+             row_list.push(row(index, app, cx).into_any_element());
+             index += 1;
+         }
+         let pills = [
+-            mode_pill(screen::AudioMode::System, "All Apps", cx),
+-            mode_pill(screen::AudioMode::Only, "Chosen Apps", cx),
++            mode_pill(screen::AudioMode::System, share_text("All Apps", "Todas las aplicaciones"), cx),
++            mode_pill(screen::AudioMode::Only, share_text("Chosen Apps", "Aplicaciones elegidas"), cx),
+         ];
+         let empty = apps.is_empty();
+         div()
+@@ -3230,7 +3261,7 @@
+                         .text_size(px(14.))
+                         .line_height(px(18.))
+                         .text_color(color("--text-muted"))
+-                        .child("The stream is muted: no sound is shared."),
++                        .child(share_text("The stream is muted: no sound is shared.", "El directo está silenciado: no se comparte sonido.")),
+                 )
+             })
+             .when(!muted, |this| {
+@@ -3268,7 +3299,7 @@
+                                     .text_size(px(14.))
+                                     .line_height(px(18.))
+                                     .text_color(color("--text-muted"))
+-                                    .child("No apps are playing sound right now. Apps appear here once they play."),
++                                    .child(share_text("No apps are playing sound right now. Apps appear here once they play.", "Ninguna aplicación emite sonido ahora. Aparecerán cuando reproduzcan audio.")),
+                             )
+                         })
+                         .children(row_list),
