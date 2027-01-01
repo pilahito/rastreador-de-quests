@@ -27,4 +27,4 @@ Estas pruebas comprueban reglas locales y compilación. Para validar la reproduc
 
 ## Modo avanzado de vídeo (PC)
 
-El parche incremental `video-advanced.patch` se aplica sobre la rama integrada del fork en el commit `6c3530e2`. Añade el minirreproductor visible (opcional, desactivado al iniciar), avisos, progreso confirmado por Discord y reproducción normal sin saltos. El CAPTCHA y el canje siguen siendo manuales. Las misiones exclusivamente móviles se identifican y no se suplantan desde PC.
+El parche incremental `video-advanced.patch` se aplica sobre la rama integrada del fork en el commit `6c3530e2`. Añade el minirreproductor visible (opcional, activado al iniciar; se puede desactivar), avisos, progreso confirmado por Discord y reproducción normal sin saltos. El CAPTCHA y el canje siguen siendo manuales. Las misiones exclusivamente móviles se identifican y no se suplantan desde PC.

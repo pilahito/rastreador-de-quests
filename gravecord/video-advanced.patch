@@ -1,5 +1,5 @@
 diff --git a/app/src/ui/quests.rs b/app/src/ui/quests.rs
-index a1dbf93e..de2f7b69 100644
+index a1dbf93e..44302fc9 100644
 --- a/app/src/ui/quests.rs
 +++ b/app/src/ui/quests.rs
 @@ -216,6 +216,8 @@ pub(super) struct State {
@@ -15,7 +15,7 @@ index a1dbf93e..de2f7b69 100644
              ghost_unsaved: false,
              ghost_open: false,
              ghost_mini: false,
-+            ghost_advanced: false,
++            ghost_advanced: true,
 +            ghost_video_compact: false,
              video_modal: None,
              video_modal_seq: 0,
