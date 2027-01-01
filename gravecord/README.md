@@ -24,3 +24,7 @@ cargo check --locked --bin gravecord
 ```
 
 Estas pruebas comprueban reglas locales y compilación. Para validar la reproducción hay que abrir una misión de vídeo de escritorio aceptada, comprobar imagen y sonido y contrastar el progreso tras volver a abrir Misiones en Discord. No se garantiza que Discord reconozca la reproducción de un cliente de terceros.
+
+## Modo avanzado de vídeo (PC)
+
+El parche incremental `video-advanced.patch` se aplica sobre la rama integrada del fork en el commit `6c3530e2`. Añade el minirreproductor visible (opcional, desactivado al iniciar), avisos, progreso confirmado por Discord y reproducción normal sin saltos. El CAPTCHA y el canje siguen siendo manuales. Las misiones exclusivamente móviles se identifican y no se suplantan desde PC.

@@ -1,0 +1,187 @@
+diff --git a/app/src/ui/quests.rs b/app/src/ui/quests.rs
+index a1dbf93e..de2f7b69 100644
+--- a/app/src/ui/quests.rs
++++ b/app/src/ui/quests.rs
+@@ -216,6 +216,8 @@ pub(super) struct State {
+     ghost_unsaved: bool,
+     pub ghost_open: bool,
+     pub ghost_mini: bool,
++    ghost_advanced: bool,
++    ghost_video_compact: bool,
+     pub video_modal: Option<VideoQuestModal>,
+     pub video_modal_seq: u64,
+     /// Active desktop Play Quest heartbeat timers keyed by quest ID (module 378187).
+@@ -260,6 +262,8 @@ impl Default for State {
+             ghost_unsaved: false,
+             ghost_open: false,
+             ghost_mini: false,
++            ghost_advanced: false,
++            ghost_video_compact: false,
+             video_modal: None,
+             video_modal_seq: 0,
+             active_heartbeats: std::collections::HashMap::new(),
+@@ -3966,6 +3970,7 @@ pub(super) fn quest_asset_url(quest: &str, asset: &str) -> String {
+ impl Root {
+     /// Closes the Video Quest modal and stops its underlying video playback cleanly.
+     pub(super) fn close_video_quest_modal(&mut self) {
++        self.quests.ghost_video_compact = false;
+         if let Some(modal) = self.quests.video_modal.take() {
+             self.stop_video_key(&modal.video_key);
+         }
+@@ -4348,6 +4353,9 @@ impl Root {
+         cx: &mut Context<Self>,
+     ) -> Option<AnyElement> {
+         let modal = self.quests.video_modal.as_ref()?;
++        if self.quests.ghost_video_compact && self.rest_captcha.is_none() {
++            return Some(self.ghost_compact_player(modal, cx));
++        }
+         let _share_aria = dc_intl::t("RDE0Sc");
+         let _web_unsupported = dc_intl::t("E1du/q");
+         let share_url = format!("https://discord.com/quests/{}", modal.quest_id);
+@@ -6041,6 +6049,61 @@ mod tests {
+ }
+ 
+ impl Root {
++    fn ghost_compact_player(&self, modal: &VideoQuestModal, cx: &mut Context<Self>) -> AnyElement {
++        let green = rgba(0x00ff88ff);
++        let snapshot = self.video_entry_snapshot(&modal.video_key);
++        let failed = snapshot.is_some_and(|(_, _, _, _, failed)| failed);
++        let quest = self.quests.store.quests.iter().find(|q| q.id == modal.quest_id);
++        let confirmed = quest.is_some_and(|q| q.is_completed());
++        let progress = quest.map(|q| q.task_details().progress_seconds).unwrap_or(0.);
++        let status = if confirmed {
++            "Completada por Discord · Reclama manualmente"
++        } else if failed || modal.video_url.is_none() {
++            "No se pudo cargar el anuncio. No se registra progreso ficticio."
++        } else if modal.ended {
++            "Vídeo terminado · esperando confirmación de Discord"
++        } else if snapshot.is_some_and(|(_, _, playing, _, _)| playing) {
++            "Reproducción real · 1×"
++        } else {
++            "En pausa o cargando"
++        };
++        let mut panel = div().id("ghost-video-mini").occlude().absolute()
++            .right(px(18.)).bottom(px(86.)).w(px(350.))
++            .rounded(px(12.)).border_1().border_color(green)
++            .bg(rgba(0x0b1114ff)).text_color(rgba(0xeffff8ff))
++            .p(px(9.)).flex().flex_col().gap(px(7.))
++            .child(div().flex().items_center().gap(px(8.))
++                .child(div().flex_1().text_color(green).text_size(px(13.)).child("● GhostQuest · Anuncio"))
++                .child(div().id("gq-video-expand").cursor_pointer().px(px(6.)).child("Ampliar")
++                    .on_click(cx.listener(|this, _, _, cx| {
++                        this.quests.ghost_video_compact = false;
++                        cx.notify();
++                    })))
++                .child(div().id("gq-video-stop").cursor_pointer().px(px(6.)).child("×")
++                    .on_click(cx.listener(|this, _, _, cx| {
++                        this.close_video_quest_modal();
++                        cx.notify();
++                    }))))
++            .child(div().text_size(px(13.)).truncate().child(modal.title.clone()));
++        if !failed && !modal.ended {
++            if let Some(url) = modal.video_url.as_ref() {
++                panel = panel.child(self.render_media_player(
++                    super::video_player::PlayerSpec {
++                        key: modal.video_key.clone(), src: url.clone(),
++                        width: 330., height: 186., aspect_size: modal.video_aspect,
++                        radius: 5., poster_key: modal.poster_key.clone(),
++                        auto_play: true, allow_fullscreen: false,
++                        is_fullscreen_view: false, actions: None,
++                    }, cx));
++            }
++        }
++        panel = panel.child(div().text_size(px(12.)).child(status))
++            .child(div().text_size(px(12.)).text_color(green)
++                .child(format!("Discord: {:.0} / {} s · Vídeo: {} s", progress, modal.target_secs, modal.watch_secs)));
++        // No fullscreen backdrop: only the visible player accepts pointer events.
++        deferred(panel).with_priority(2).into_any_element()
++    }
++
+     pub(super) fn ghost_bottom(&self, cx: &mut Context<Self>) -> AnyElement {
+         let green = rgba(0x00ff88ff);
+         div()
+@@ -6222,10 +6285,27 @@ impl Root {
+                     ),
+             );
+         }
++        panel = panel.child(button("gq-advanced", if self.quests.ghost_advanced {
++            "Avanzado: ACTIVADO"
++        } else {
++            "Avanzado: desactivado"
++        }, self.quests.ghost_advanced).on_click(cx.listener(|this, _, _, cx| {
++            this.quests.ghost_advanced = !this.quests.ghost_advanced;
++            cx.notify();
++        })));
++        if self.quests.ghost_advanced {
++            panel = panel.child(div().text_size(px(12.)).text_color(rgba(0xffd18aff))
++                .child("Aviso: minirreproductor visible en PC, a velocidad normal. Discord valida el progreso; CAPTCHA y recompensas manuales."));
++        }
++        let mobile_only = active.iter().filter(|q| q.is_watch_video_mobile_only()).count();
++        if mobile_only > 0 {
++            panel = panel.child(div().text_size(px(12.)).text_color(rgba(0xffd18aff))
++                .child(format!("{} de vídeo exclusivo móvil: Discord puede exigir su cliente móvil; no se marcarán como vistas desde PC.", mobile_only)));
++        }
+         if let Some(q) = active.first().filter(|q| q.tracker_video_ready(now)) {
+             let id = q.id.clone();
+             panel = panel.child(
+-                button("gq-video", "▶ Iniciar vídeo", true)
++                button("gq-video", if self.quests.ghost_advanced {"▶ Iniciar minirreproductor"} else {"▶ Iniciar vídeo"}, true)
+                     .on_click(cx.listener(move |this, _, _, cx| this.ghost_video(&id, cx))),
+             );
+         }
+@@ -6287,5 +6367,7 @@ impl Root {
+             q.config.cta_link.clone(),
+             cx,
+         );
++        self.quests.ghost_video_compact = self.quests.ghost_advanced && self.quests.video_modal.is_some();
++        cx.notify();
+     }
+ }
+diff --git a/app/src/ui/video_player.rs b/app/src/ui/video_player.rs
+index 2485f078..e4cad599 100644
+--- a/app/src/ui/video_player.rs
++++ b/app/src/ui/video_player.rs
+@@ -127,7 +127,7 @@ impl Entry {
+     ) -> Self {
+         let mut player = VodPlayer::with_file(engine_key, src, preloaded);
+         player.set_gpu_adapter_luid(gpu_adapter_luid);
+-        if let Some(cfg) = super::plugin_hooks::media_playback_speed::settings() {
++        if !key.starts_with("quest-video:") && let Some(cfg) = super::plugin_hooks::media_playback_speed::settings() {
+             player.set_playback_rate(super::plugin_hooks::media_playback_speed::speed_for(
+                 key, cfg.video,
+             ));
+@@ -468,7 +468,7 @@ impl VideoHub {
+                 entry.paused_since = None;
+                 entry.player = VodPlayer::with_file(engine_key, src, preloaded);
+                 entry.player.set_gpu_adapter_luid(gpu_adapter_luid);
+-                if let Some(cfg) = super::plugin_hooks::media_playback_speed::settings() {
++                if !key.starts_with("quest-video:") && let Some(cfg) = super::plugin_hooks::media_playback_speed::settings() {
+                     entry.player.set_playback_rate(
+                         super::plugin_hooks::media_playback_speed::speed_for(key, cfg.video),
+                     );
+@@ -525,7 +525,7 @@ impl VideoHub {
+                 entry.center_flash = Some(("clips_pause", now));
+             } else {
+                 entry.player.set_gpu_adapter_luid(gpu_adapter_luid);
+-                if let Some(cfg) = super::plugin_hooks::media_playback_speed::settings() {
++                if !key.starts_with("quest-video:") && let Some(cfg) = super::plugin_hooks::media_playback_speed::settings() {
+                     entry.player.set_playback_rate(
+                         super::plugin_hooks::media_playback_speed::speed_for(key, cfg.video),
+                     );
+@@ -590,6 +590,7 @@ impl VideoHub {
+     /// `handleDragStart` of the DURATION bar (module 122641) and `handleDragStart`/`handleDrag` of module 153440: the
+     /// element pauses while dragged and seeks to the pointer.
+     fn start_scrub(&mut self, key: &str, x: Pixels) {
++        if key.starts_with("quest-video:") { return; }
+         if let Some(entry) = self.entries.get_mut(key) {
+             let frac = fraction_of(x, entry.scrub_bounds) as f32;
+             let resume_after = entry.player.playing();
+@@ -2440,7 +2441,7 @@ impl Root {
+                         .into_any_element()
+                 });
+ 
+-                let speed_btn = super::plugin_hooks::media_playback_speed::settings().map(|cfg| {
++                let speed_btn = (!key.starts_with("quest-video:")).then(super::plugin_hooks::media_playback_speed::settings).flatten().map(|cfg| {
+                     let rate =
+                         super::plugin_hooks::media_playback_speed::speed_for(&key, cfg.video);
+                     let label = super::plugin_hooks::media_playback_speed::format_rate(rate);
